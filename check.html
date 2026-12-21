@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0d3b2e">
+  <title>와이파이 점검</title>
+  <link rel="stylesheet" href="style.css?v=3">
+  <style>
+    .checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+    .checks li { display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; align-items: center; padding: 12px; border-radius: 12px; background: var(--bg); }
+    .checks .ico { font-size: 20px; text-align: center; }
+    .checks b { display: block; font-size: 15px; }
+    .checks small { display: block; color: var(--sub); font-size: 12.5px; overflow-wrap: anywhere; }
+    .checks .ms { font-size: 13px; color: var(--sub); font-variant-numeric: tabular-nums; }
+    .checks .ok { background: var(--free-bg); }
+    .checks .bad { background: var(--busy-bg); }
+    .verdict { padding: 14px; border-radius: 12px; font-weight: 700; text-align: center; line-height: 1.5; }
+    .verdict.ok { background: var(--free-bg); color: var(--free-fg); }
+    .verdict.bad { background: var(--busy-bg); color: var(--busy-fg); }
+  </style>
+</head>
+<body>
+  <header class="hero small">
+    <p class="eyebrow">HANEOULRIM FESTIVAL · CHECK</p>
+    <h1>와이파이 점검</h1>
+  </header>
+
+  <section class="panel">
+    <p class="sub">학교 와이파이에 연결한 폰으로 이 페이지를 열면, 사이트에 필요한 주소가 열리는지 검사해요.
+      학생용·교사용 와이파이가 다르면 둘 다 해 보세요.</p>
+    <ul id="checks" class="checks"></ul>
+    <p id="verdict" class="verdict" hidden></p>
+    <button id="again" class="primary" type="button">다시 검사</button>
+    <p class="sub">지금 연결: <b id="net">확인 중…</b></p>
+  </section>
+
+  <script type="module">
+    import { firebaseConfig } from "./config.js";
+
+    const $ = (id) => document.getElementById(id);
+    const T = 8000; // 8초 안에 응답 없으면 실패
+
+    // 주소가 열리는지 확인 (응답만 오면 성공)
+    async function reach(url) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), T);
+      try { await fetch(url, { mode: "no-cors", cache: "no-store", signal: ctrl.signal }); }
+      finally { clearTimeout(timer); }
+    }
+
+    const tests = [
+      { name: "이 사이트 (부스 목록 파일)", what: "손님 화면", url: "booths.json",
+        run: async () => { const r = await fetch("booths.json?" + Date.now(), { cache: "no-store" }); JSON.parse(await r.text()); } },
+      { name: "Firestore (부스 상태 읽기·쓰기)", what: "상태 보기 · 운영자 버튼", url: "firestore.googleapis.com",
+        run: async () => {
+          if (!firebaseConfig.apiKey) return reach("https://firestore.googleapis.com/");
+          // 설정이 있으면 실제 상태 문서를 1번 읽어 봐요 (읽기 1회)
+          const url = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents/festival/status?key=${firebaseConfig.apiKey}`;
+          const r = await fetch(url, { cache: "no-store" });
+          if (!r.ok && r.status !== 404) throw new Error("응답 " + r.status);
+        } },
+      { name: "로그인 서버", what: "운영자 로그인", url: "identitytoolkit.googleapis.com",
+        run: () => reach("https://identitytoolkit.googleapis.com/") },
+      { name: "로그인 유지 서버", what: "운영자 로그인 유지", url: "securetoken.googleapis.com",
+        run: () => reach("https://securetoken.googleapis.com/") },
+      { name: "Firebase 프로그램 파일", what: "운영자 화면", url: "www.gstatic.com",
+        run: () => import("https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js") }
+    ];
+
+    async function runAll() {
+      $("again").disabled = true;
+      $("verdict").hidden = true;
+      $("checks").innerHTML = tests.map((t, i) =>
+        `<li id="t${i}"><span class="ico">⏳</span><span><b>${t.name}</b><small>${t.url} · ${t.what}</small></span><span class="ms"></span></li>`).join("");
+      let fails = 0;
+      await Promise.all(tests.map(async (t, i) => {
+        const li = $("t" + i);
+        const start = performance.now();
+        try {
+          await Promise.race([t.run(), new Promise((_, no) => setTimeout(() => no(new Error("시간 초과")), T))]);
+          li.className = "ok";
+          li.querySelector(".ico").textContent = "✅";
+          li.querySelector(".ms").textContent = Math.round(performance.now() - start) + "ms";
+        } catch (e) {
+          fails++;
+          li.className = "bad";
+          li.querySelector(".ico").textContent = "❌";
+          li.querySelector(".ms").textContent = e.message === "시간 초과" ? "시간 초과" : "막힘";
+        }
+      }));
+      $("verdict").hidden = false;
+      $("verdict").className = "verdict " + (fails ? "bad" : "ok");
+      $("verdict").innerHTML = fails
+        ? `❌ ${fails}개가 막혔어요.<br>이 화면을 캡처해서 정보부 선생님께 위 주소를 열어 달라고 부탁하세요.`
+        : "✅ 모두 열려요! 이 와이파이에서 사이트를 쓸 수 있어요.";
+      $("again").disabled = false;
+    }
+
+    const c = navigator.connection;
+    $("net").textContent = c && c.type ? (c.type === "wifi" ? "와이파이" : c.type) : "알 수 없음 (와이파이 설정에서 확인)";
+    $("again").addEventListener("click", runAll);
+    runAll();
+  </script>
+</body>
+</html>

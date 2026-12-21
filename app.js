@@ -1,0 +1,512 @@
+// 고객용 화면 (index.html)
+import {
+  firebaseConfig, TEST_MODE, REFRESH_MS, COOLDOWN_MS, IDLE_STOP_MS, STALE_MS, STATES, CATEGORIES
+} from "./config.js";
+
+const CACHE_KEY = "festival-status-v1";
+const CACHE_MAX_MS = 12 * 60 * 60 * 1000; // 12시간 넘은 저장 데이터는 버려요 (테스트 날 데이터가 축제 날 보이지 않게)
+const $ = (id) => document.getElementById(id);
+
+let booths = [];          // booths.json (안 바뀌는 정보)
+let status = {};          // { booth01: { state, updatedAt(ms) }, ... }
+let filter = "all";
+const openIds = new Set(); // 펼쳐 둔 부스 카드
+let view = "list";        // "list"(부스 목록) 또는 "map"(층별 배치도)
+let mapData = null;       // map.json (건물 · 층 · 교실)
+let roomInfo = {};        // { "1-3": { building: "1학년동", floor: "3층" }, ... }
+let selectedRoom = null;  // 배치도에서 고른 교실
+let query = "";           // 검색어
+let sortFree = false;     // "여유 먼저" 정렬 켜짐?
+let online = true;        // 마지막 읽기가 성공했는지
+let savedAt = 0;          // 화면에 보이는 데이터를 받아온 시각
+let lastFetchAt = 0;      // 마지막으로 읽기를 시도한 시각
+let lastTouch = Date.now();
+let paused = false;
+let loading = false;
+let lastListHTML = "";    // 마지막으로 그린 목록 (같으면 다시 안 그림 → 깜빡임·터치 놓침 방지)
+let lastMapHTML = "";
+
+// ---------- 데이터 읽기 ----------
+async function loadJSON(path) {
+  const res = await fetch(path, { cache: "no-cache" });
+  if (!res.ok) throw new Error(path + " 읽기 실패");
+  return res.json();
+}
+
+async function fetchStatus() {
+  if (TEST_MODE) {
+    // index.html?test=fail → 연결 실패 상황 연습용
+    if (new URLSearchParams(location.search).get("test") === "fail") throw new Error("테스트: 연결 실패");
+    return fakeStatus();
+  }
+  return fetchFirestore();
+}
+
+// Firestore의 festival/status 문서 1개를 읽어요 (= 읽기 1회).
+// 고객 화면은 읽기만 하니까 무거운 SDK 대신 Firestore REST 주소를 바로 불러요.
+// → 폰마다 SDK 파일 수백 KB를 받지 않아도 돼서 학교 와이파이 부담이 줄어요.
+async function fetchFirestore() {
+  const { projectId, apiKey } = firebaseConfig;
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}` +
+    `/databases/(default)/documents/festival/status?key=${encodeURIComponent(apiKey)}`;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000); // 8초 안에 응답 없으면 실패 처리
+  try {
+    const res = await fetch(url, { signal: ctrl.signal, cache: "no-store" });
+    if (res.status === 404) return {}; // 아직 아무 부스도 입력 안 함
+    if (!res.ok) throw new Error("Firestore 응답 오류 " + res.status);
+    const doc = await res.json();
+    const out = {};
+    for (const [id, v] of Object.entries(doc.fields || {})) {
+      const f = (v.mapValue && v.mapValue.fields) || {};
+      out[id] = {
+        state: f.state && f.state.stringValue,
+        text: f.text && f.text.stringValue, // _notice(행사부 공지)일 때
+        updatedAt: Date.parse(f.updatedAt && f.updatedAt.timestampValue) || 0
+      };
+    }
+    return out;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// 테스트 모드용 가짜 데이터: 부를 때마다 부스 1~2개 상태가 바뀜
+let fake = null;
+function fakeStatus() {
+  const keys = Object.keys(STATES);
+  const now = Date.now();
+  if (!fake) {
+    fake = {};
+    booths.forEach((b, i) => {
+      // 마지막 부스는 40분 전으로 → "정보 오래됨" 확인용
+      const ago = i === booths.length - 1 ? 40 : Math.floor(Math.random() * 15);
+      fake[b.id] = { state: keys[i % keys.length], updatedAt: now - ago * 60000 };
+    });
+  } else {
+    const n = 1 + Math.floor(Math.random() * 2);
+    for (let k = 0; k < n; k++) {
+      const b = booths[Math.floor(Math.random() * (booths.length - 1))];
+      fake[b.id] = { state: keys[Math.floor(Math.random() * keys.length)], updatedAt: now };
+    }
+  }
+  // 같은 브라우저의 staff.html(테스트 모드)에서 누른 상태가 있으면 그걸 우선 보여줘요
+  let mine = {};
+  try { mine = JSON.parse(localStorage.getItem("festival-test-writes")) || {}; } catch {}
+  return { ...structuredClone(fake), ...mine };
+}
+
+async function refresh() {
+  if (loading) return;
+  loading = true;
+  lastFetchAt = Date.now();
+  try {
+    status = await fetchStatus();
+    savedAt = Date.now();
+    online = true;
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify({ status, savedAt })); } catch {}
+  } catch (e) {
+    console.warn(e);
+    online = false;
+    if (!savedAt) loadCache(); // 처음부터 실패하면 지난번 데이터라도 보여주기
+  } finally {
+    loading = false;
+    render();
+  }
+}
+
+function loadCache() {
+  try {
+    const c = JSON.parse(localStorage.getItem(CACHE_KEY));
+    if (c && c.status && Date.now() - (c.savedAt || 0) < CACHE_MAX_MS) { status = c.status; savedAt = c.savedAt; }
+  } catch {}
+}
+
+// ---------- 화면 그리기 ----------
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function ago(ms) {
+  const min = Math.floor((Date.now() - ms) / 60000);
+  if (min < 1) return "방금";
+  if (min < 60) return min + "분 전";
+  return Math.floor(min / 60) + "시간 전";
+}
+
+// 오늘이면 "14:05", 다른 날이면 "11/12 14:05"
+function hhmm(ms) {
+  const d = new Date(ms);
+  const t = d.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
+  return d.toDateString() === new Date().toDateString() ? t : `${d.getMonth() + 1}/${d.getDate()} ${t}`;
+}
+
+// 부스가 있는 교실 목록 (booths.json의 "room": "1-3" 또는 ["1-5", "1-6"])
+const roomsOf = (b) => (Array.isArray(b.room) ? b.room : b.room ? [b.room] : []);
+const isClassroom = (r) => /^\d+-\d+$/.test(r);
+
+// 위치 글자: booths.json에 location이 있으면 그대로, 없으면 배치도에서 만들기
+// 예) room "1-3" → "1학년동 3층 · 1-3 교실"
+function locText(b) {
+  if (b.location) return b.location;
+  const rooms = roomsOf(b);
+  const info = roomInfo[rooms[0]];
+  if (!info) return rooms.join(", ");
+  return `${info.building} ${info.floor} · ${rooms.join(", ")}${rooms.every(isClassroom) ? " 교실" : ""}`;
+}
+
+// 지금 고른 분류 + 검색어에 맞는 부스인지
+const norm = (t) => String(t || "").toLowerCase().replace(/\s+/g, "");
+function matches(b) {
+  if (filter !== "all" && b.category !== filter) return false;
+  if (!query) return true;
+  const hay = norm([b.name, b.intro, b.price, locText(b), roomsOf(b).join(" ")].join(" "));
+  return hay.includes(norm(query));
+}
+
+// 30분 넘게 업데이트가 없으면 "정보 오래됨"
+// 단, "마감·품절"은 다시 누를 일이 없으니 오래돼도 마감으로 보여줘요
+const isStale = (s) => !!s && s.state !== "closed" && Date.now() - s.updatedAt > STALE_MS;
+
+// "여유 먼저" 정렬 순서: 여유 → 대기 조금 → 대기 많음 → 마감 → 정보 없음·오래됨
+const ORDER = { free: 0, some: 1, busy: 2, closed: 3 };
+function rank(b) {
+  const s = stateOf(b);
+  if (!s || isStale(s)) return 4;
+  return ORDER[s.state];
+}
+
+// 부스 하나의 현재 상태 (모르는 값이면 null)
+function stateOf(b) {
+  const s = status[b.id];
+  return s && STATES[s.state] ? s : null;
+}
+
+function renderList() {
+  let shown = booths.filter(matches);
+  if (sortFree) shown = shown.map((b, i) => [b, i]).sort((x, y) => rank(x[0]) - rank(y[0]) || x[1] - y[1]).map((x) => x[0]);
+  $("empty").hidden = view !== "list" || shown.length > 0;
+  $("empty").textContent = query ? `“${query}” 검색 결과가 없어요.` : "해당 분류의 부스가 없어요.";
+  const html = shown.map((b) => {
+    const s = stateOf(b);
+    const stale = isStale(s);
+    const cls = s ? "st-" + s.state : "st-none";
+    const label = s ? STATES[s.state].label : "정보 없음";
+    const time = !s ? "아직 입력 전"
+      : stale ? "정보 오래됨 · " + ago(s.updatedAt)
+      : ago(s.updatedAt) + " 업데이트";
+    const open = openIds.has(b.id);
+    const hasMore = b.intro || b.photo || b.price || b.hint || roomInfo[roomsOf(b)[0]];
+    return `<li class="card ${cls}${stale ? " stale" : ""}${open ? " open" : ""}">
+      <button type="button" class="card-head" data-id="${esc(b.id)}" aria-expanded="${open}"${hasMore ? "" : " disabled"}>
+        <span class="card-main">
+          <span class="name">${esc(b.name)}</span>
+          <span class="loc"><span aria-hidden="true">📍</span> ${esc(locText(b))}</span>
+        </span>
+        <span class="pill"><i class="dot" aria-hidden="true"></i>${label}</span>
+        <span class="meta">
+          <span class="cat">${esc(CATEGORIES[b.category] || "")}</span>
+          <span class="time">${stale ? "⚠ " : ""}${time}</span>
+          ${hasMore ? `<span class="more">${open ? "접기" : "자세히"}<i aria-hidden="true">⌄</i></span>` : ""}
+        </span>
+      </button>
+      ${open ? detailHTML(b) : ""}
+    </li>`;
+  }).join("");
+  if (html !== lastListHTML) {
+    // 이미 받은 사진은 그대로 옮겨 붙여서 다시 받지 않게
+    const imgs = {};
+    $("boothList").querySelectorAll("img.photo").forEach((img) => (imgs[img.dataset.id] = img));
+    $("boothList").innerHTML = html;
+    $("boothList").querySelectorAll("img.photo").forEach((img) => {
+      const old = imgs[img.dataset.id];
+      if (old && old.getAttribute("src") === img.getAttribute("src")) img.replaceWith(old);
+    });
+    lastListHTML = html;
+  }
+  renderCounts();
+  renderNotice();
+}
+
+// 행사부 공지 (상태 문서 안의 _notice 칸 → 추가 읽기 없음)
+function renderNotice() {
+  const n = status._notice;
+  const text = n && n.text ? n.text : "";
+  $("notice").hidden = !text;
+  if (text) $("notice").innerHTML = `<b>📢 ${esc(text)}</b><small>${n.updatedAt ? ago(n.updatedAt) : ""}</small>`;
+}
+
+// 펼친 카드 안쪽: 사진 · 소개글 · 가격 · 찾아가는 길 (모두 있을 때만 보여줘요)
+// 사진은 카드를 펼쳤을 때만 받아요 → 학교 와이파이 부담 줄이기
+function detailHTML(b) {
+  return `<div class="detail">
+    ${b.photo ? `<img class="photo" data-id="${esc(b.id)}" src="${esc(b.photo)}" alt="${esc(b.name)} 사진" loading="lazy" decoding="async">` : ""}
+    ${b.intro ? `<p class="intro">${esc(b.intro)}</p>` : ""}
+    <dl class="facts">
+      ${b.price ? `<div><dt>💰 가격</dt><dd>${esc(b.price)}</dd></div>` : ""}
+      <div><dt>📍 위치</dt><dd>${esc(locText(b))}${b.hint ? `<small>${esc(b.hint)}</small>` : ""}</dd></div>
+    </dl>
+    ${roomInfo[roomsOf(b)[0]] ? `<button type="button" class="go-map" data-room="${esc(roomsOf(b)[0])}">🗺 배치도에서 위치 보기</button>` : ""}
+  </div>`;
+}
+
+// ---------- 층별 배치도 ----------
+function renderMap() {
+  if (view !== "map") return;
+  if (!mapData) {
+    $("mapView").innerHTML = '<p class="empty">배치도를 불러오지 못했어요.</p>';
+    lastMapHTML = "";
+    return;
+  }
+  const match = matches;
+  const inRoom = (r) => booths.filter((b) => roomsOf(b).includes(r));
+
+  const buildingsHTML = mapData.buildings.map((bd) => `
+    <section class="bld">
+      <h2 class="bld-name">${esc(bd.name)}</h2>
+      ${bd.floors.map((f) => `
+        <div class="floor">
+          <span class="floor-no">${esc(f.floor)}</span>
+          <div class="rooms">
+            ${f.rooms.map((r) => {
+              const list = inRoom(r);
+              const shown = list.filter(match);
+              const cls = ["room"];
+              if (list.length) cls.push("has");
+              if (list.length && !shown.length) cls.push("dim");
+              if (r === selectedRoom) cls.push("sel");
+              const dots = list.map((b) => {
+                const s = stateOf(b);
+                return `<i class="dot ${s ? "st-" + s.state : "st-none"}"></i>`;
+              }).join("");
+              return `<button type="button" class="${cls.join(" ")}" data-room="${esc(r)}"${list.length ? "" : " disabled"}>
+                <span class="room-no">${esc(r)}</span>
+                ${list.length ? `<span class="room-booth">${esc(list[0].name)}${list.length > 1 ? ` 외 ${list.length - 1}` : ""}</span><span class="dots">${dots}</span>` : ""}
+              </button>`;
+            }).join("")}
+          </div>
+        </div>`).join("")}
+    </section>`).join("");
+
+  // 고른 교실의 부스 안내
+  const picked = selectedRoom ? inRoom(selectedRoom) : [];
+  const info = roomInfo[selectedRoom];
+  const panel = picked.length ? `
+    <div class="room-panel">
+      <p class="sub">${esc(info ? info.building + " " + info.floor : "")}</p>
+      <h3>${esc(selectedRoom)}${isClassroom(selectedRoom) ? " 교실" : ""}</h3>
+      <p class="sub panel-tip">부스를 누르면 소개를 볼 수 있어요</p>
+      <ul>${picked.map((b) => {
+        const s = stateOf(b);
+        return `<li class="${s ? "st-" + s.state : "st-none"}">
+          <button type="button" class="go-booth" data-id="${esc(b.id)}">
+            <span class="name">${esc(b.name)}</span>
+            <span class="pill"><i class="dot"></i>${s ? STATES[s.state].label : "정보 없음"}</span>
+          </button>
+        </li>`;
+      }).join("")}</ul>
+    </div>` : `<p class="map-hint">색 점이 있는 교실을 누르면 부스가 보여요</p>`;
+
+  // 배치도에 없는 장소의 부스
+  const others = booths.filter((b) => match(b) && !roomsOf(b).some((r) => roomInfo[r]));
+  const othersHTML = others.length ? `
+    <section class="bld">
+      <h2 class="bld-name">그 밖의 장소</h2>
+      <ul class="others">${others.map((b) => `<li><button type="button" class="go-booth" data-id="${esc(b.id)}"><b>${esc(b.name)}</b> · ${esc(locText(b))}</button></li>`).join("")}</ul>
+    </section>` : "";
+
+  const html = panel + buildingsHTML + othersHTML + `
+    <p class="legend">
+      <span><i class="dot st-free"></i>여유</span><span><i class="dot st-some"></i>대기 조금</span>
+      <span><i class="dot st-busy"></i>대기 많음</span><span><i class="dot st-closed"></i>마감</span>
+    </p>`;
+  if (html !== lastMapHTML) { $("mapView").innerHTML = html; lastMapHTML = html; }
+}
+
+function setView(v) {
+  view = v;
+  document.querySelectorAll(".views button").forEach((b) => b.classList.toggle("on", b.dataset.view === v));
+  $("boothList").hidden = v !== "list";
+  $("mapView").hidden = v !== "map";
+  $("listTools").hidden = v !== "list";
+  renderViews();
+}
+
+function renderViews() { renderList(); renderMap(); }
+
+// 목록 ↔ 배치도 오갈 때 해당 위치로 스크롤
+function scrollToEl(sel) {
+  const el = document.querySelector(sel);
+  if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+// 맨 위 상태별 개수 + 필터 버튼 옆 개수
+function renderCounts() {
+  const n = { free: 0, some: 0, busy: 0, closed: 0 };
+  booths.forEach((b) => {
+    const s = stateOf(b);
+    if (s && !isStale(s)) n[s.state]++;
+  });
+  document.querySelectorAll("#summary li").forEach((li) => {
+    const key = li.className.replace("st-", "");
+    li.querySelector("b").textContent = savedAt ? n[key] : "-";
+  });
+  document.querySelectorAll(".filters button").forEach((btn) => {
+    const c = btn.dataset.cat;
+    btn.querySelector(".n").textContent = booths.filter((b) => c === "all" || b.category === c).length;
+  });
+}
+
+function renderBar() {
+  const net = $("netStatus");
+  if (!savedAt && online) net.textContent = "불러오는 중…";
+  else if (!online) net.textContent = (savedAt ? `연결 확인 중 · ${hhmm(savedAt)} 정보예요` : "연결 확인 중") + " · 와이파이가 느리면 데이터로 접속해 보세요";
+  else net.textContent = `${hhmm(savedAt)} 기준 · 자동으로 새로고침돼요`;
+  net.classList.toggle("warn", !online);
+
+  const left = COOLDOWN_MS - (Date.now() - lastFetchAt);
+  const btn = $("refreshBtn");
+  btn.disabled = loading || left > 0;
+  btn.classList.toggle("spin", loading);
+  btn.classList.toggle("cooling", !loading && left > 0);
+  $("cool").textContent = !loading && left > 0 ? Math.ceil(left / 1000) : "";
+
+  $("pauseNote").hidden = !paused;
+}
+
+function render() { renderViews(); renderBar(); }
+
+// 시간표는 처음 1번만 읽어 두고, 1분마다 "지금/다음" 강조만 다시 그려요
+// (와이파이가 잠깐 끊겨도 시간표가 사라지지 않게)
+let perfList = null;
+async function renderPerformances() {
+  if (!perfList) {
+    try { perfList = await loadJSON("performances.json"); } catch (e) { console.warn(e); }
+  }
+  const list = perfList || [];
+  const d = new Date();
+  const nowMin = d.getHours() * 60 + d.getMinutes();
+  const toMin = (t) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+  const cur = list.findIndex((p) => toMin(p.start) <= nowMin && nowMin < toMin(p.end));
+  const next = list.findIndex((p) => toMin(p.start) > nowMin);
+  $("perfList").innerHTML = list.map((p, i) => {
+    const cls = i === cur ? "now" : i === next ? "next" : toMin(p.end) <= nowMin ? "past" : "";
+    const tag = i === cur ? '<span class="tag">지금 공연 중</span>'
+      : i === next ? '<span class="tag">다음 순서</span>' : "";
+    return `<li class="${cls}">
+      <span class="t">${esc(p.start)}</span>
+      <div class="what">${tag}<b>${esc(p.title)}</b><small>${esc(p.team)}</small></div>
+    </li>`;
+  }).join("") || '<li class="past"><div class="what">시간표를 불러오지 못했어요.</div></li>';
+}
+
+// ---------- 자동 새로고침 ----------
+// 화면이 보이는 동안에만 45초마다 읽기. 10분간 안 건드리면 멈춤 (무료 한도 절약)
+function tick() {
+  renderBar(); // 쿨다운 숫자 갱신
+  if (document.visibilityState !== "visible" || paused || loading) return;
+  if (Date.now() - lastTouch > IDLE_STOP_MS) { paused = true; renderBar(); return; }
+  if (Date.now() - lastFetchAt >= REFRESH_MS) refresh();
+}
+
+function touched() {
+  lastTouch = Date.now();
+  if (paused) { paused = false; tick(); }
+}
+
+// ---------- 시작 ----------
+async function start() {
+  $("testBadge").hidden = !TEST_MODE;
+
+  document.querySelectorAll(".filters button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      filter = btn.dataset.cat;
+      document.querySelectorAll(".filters button").forEach((b) => b.classList.toggle("on", b === btn));
+      renderViews();
+    });
+  });
+  // 검색 (글자 칠 때마다 바로 거르기)
+  $("search").addEventListener("input", () => {
+    query = $("search").value.trim();
+    renderViews();
+  });
+  // 여유 먼저 정렬 켜기/끄기
+  $("sortBtn").addEventListener("click", () => {
+    sortFree = !sortFree;
+    $("sortBtn").setAttribute("aria-pressed", sortFree);
+    renderList();
+  });
+  document.querySelectorAll(".views button").forEach((btn) => {
+    btn.addEventListener("click", () => setView(btn.dataset.view));
+  });
+  // 배치도: 교실 누르기 / 부스 이름 누르면 목록에서 펼쳐 보여주기
+  $("mapView").addEventListener("click", (ev) => {
+    const room = ev.target.closest(".room");
+    if (room && !room.disabled) {
+      selectedRoom = selectedRoom === room.dataset.room ? null : room.dataset.room;
+      renderMap();
+      if (selectedRoom) scrollToEl(".room-panel");
+      return;
+    }
+    const go = ev.target.closest(".go-booth");
+    if (go) {
+      openIds.add(go.dataset.id);
+      if (filter !== "all") document.querySelector('.filters [data-cat="all"]').click();
+      if (query) { $("search").value = ""; query = ""; }
+      setView("list");
+      scrollToEl(`.card-head[data-id="${CSS.escape(go.dataset.id)}"]`);
+    }
+  });
+  $("refreshBtn").addEventListener("click", () => { touched(); refresh(); });
+  // 카드를 누르면 펼치기/접기 (새로고침돼도 펼친 상태 유지)
+  $("boothList").addEventListener("click", (ev) => {
+    const goMap = ev.target.closest(".go-map");
+    if (goMap) {
+      selectedRoom = goMap.dataset.room;
+      setView("map");
+      scrollToEl(".room.sel");
+      return;
+    }
+    const head = ev.target.closest(".card-head");
+    if (!head || head.disabled) return;
+    const id = head.dataset.id;
+    openIds.has(id) ? openIds.delete(id) : openIds.add(id);
+    renderList();
+  });
+  // 사진 파일이 없거나 깨지면 사진 칸만 숨기기
+  $("boothList").addEventListener("error", (ev) => {
+    if (ev.target.tagName === "IMG") ev.target.hidden = true;
+  }, true);
+  ["pointerdown", "keydown", "scroll"].forEach((ev) => addEventListener(ev, touched, { passive: true }));
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") touched(), tick();
+  });
+
+  try {
+    mapData = await loadJSON("map.json");
+    mapData.buildings.forEach((bd) => bd.floors.forEach((f) => f.rooms.forEach((r) => {
+      roomInfo[r] = { building: bd.name, floor: f.floor };
+    })));
+  } catch (e) { console.warn("배치도 없음", e); }
+
+  try {
+    booths = await loadJSON("booths.json");
+  } catch (e) {
+    $("boothList").innerHTML = '<li class="card">부스 목록을 불러오지 못했어요. 새로고침해 주세요.</li>';
+    return;
+  }
+  loadCache(); // 받아오기 전까지 지난 데이터 먼저 보여주기
+  render();
+  renderPerformances();
+  if (savedAt && Date.now() - savedAt < COOLDOWN_MS) {
+    lastFetchAt = savedAt; // 방금(10초 안) 받은 데이터 → 다시 읽지 않음 (F5 연타로 무료 한도 낭비 방지)
+    render();
+  } else {
+    await refresh();
+  }
+
+  setInterval(tick, 1000);
+  setInterval(renderViews, 30000);         // "N분 전" 글자만 갱신 (읽기 없음)
+  setInterval(renderPerformances, 60000);  // 현재/다음 공연 강조 갱신
+}
+
+start();

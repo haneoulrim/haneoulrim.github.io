@@ -1,0 +1,21 @@
+[
+  { "id": "jewoong", "name": "제웅쌤 실종 사건", "room": "2-5", "category": "game", "intro": "방탈출" },
+  { "id": "geogames", "name": "GeoGAMES", "room": "1-3", "category": "game", "intro": "게임" },
+  { "id": "broadcast", "name": "방송부", "room": "소강당", "category": "experience", "intro": "귀신의 집" },
+  { "id": "artlab", "name": "아트랩", "room": "1-8", "category": "experience", "intro": "키링 만들기" },
+  { "id": "lucky7", "name": "럭키세븐 오락실", "room": "2-3", "category": "game", "intro": "오락실" },
+  { "id": "retroaxel", "name": "레트로악셀", "room": "1-6", "category": "game", "intro": "쫀드기 · 뽑기" },
+  { "id": "peercounsel", "name": "또래상담부", "room": "위클래스", "category": "experience", "intro": "모루인형 만들기" },
+  { "id": "newfolder", "name": "새폴더", "room": "창의융합실", "category": "experience", "intro": "귀신의 집 · 음료" },
+  { "id": "library", "name": "도서부", "room": "도서관", "category": "experience", "intro": "도서 약국" },
+  { "id": "meditech", "name": "MEDITECH", "room": "1-7", "category": "experience", "intro": "흥신소 · 소떡소떡" },
+  { "id": "hotteok", "name": "레전더리 호떡가게", "room": "2-6", "category": "food", "intro": "호떡 · 라테" },
+  { "id": "pocha", "name": "포철포차", "room": "2-7", "category": "food", "intro": "포장마차" },
+  { "id": "jumo", "name": "주모! 여기요!", "room": "1-9", "category": "food", "intro": "핫초코 · 찐빵 · 찹쌀떡" },
+  { "id": "deopbap", "name": "짐이 비빔인 줄 알았느냐? 덮밥이니라!", "room": "1-4", "category": "food", "intro": "덮밥" },
+  { "id": "tteoklim", "name": "떡림", "room": "1-5", "category": "food", "intro": "떡볶이 · 오뎅" },
+  { "id": "parkgane", "name": "박가네 종갓집", "room": "2-8", "category": "food", "intro": "불닭 오믈렛" },
+  { "id": "malatang", "name": "麻辣烫", "room": "2-9", "category": "food", "intro": "마라탕" },
+  { "id": "jjimjil", "name": "너내꺼로찜했다", "room": "2-4", "category": "food", "intro": "찜질방 먹거리" },
+  { "id": "esports", "name": "비전활성부", "room": "학생회의실", "category": "game", "intro": "e스포츠 대회" }
+]

@@ -1,320 +1,80 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ko">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>제34회 한어울림제 · 부스 현황</title>
-<meta name="theme-color" content="#14213d">
-<style>
-  :root{
-    --bg:#f4f1ea; --card:#fff; --ink:#1b1b1b; --muted:#6b6b6b; --line:#e4dfd4;
-    --navy:#14213d; --accent:#e85d2a;
-    --free:#1f9d55; --some:#d99a00; --busy:#d64532; --closed:#8a8a8a;
-  }
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--ink);
-    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR","Malgun Gothic",sans-serif;
-    -webkit-font-smoothing:antialiased}
-  header{background:var(--navy);color:#fff;padding:22px 18px 18px}
-  header .eyebrow{font-size:12px;letter-spacing:.08em;opacity:.7}
-  header h1{margin:4px 0 2px;font-size:24px;font-weight:800;letter-spacing:-.02em}
-  header .meta{font-size:13px;opacity:.8}
-  .wrap{max-width:760px;margin:0 auto;padding:0 14px 90px}
-  .notice{margin:14px 0 0;background:#fff4d6;border:1px solid #f0d58a;border-radius:12px;padding:12px 14px;font-size:15px;line-height:1.45;display:none}
-  .notice b{display:block;font-size:12px;color:#8a6500;margin-bottom:2px}
-  .bar{display:flex;gap:8px;align-items:center;margin:16px 0 10px;flex-wrap:wrap}
-  .tab{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;font-size:14px;cursor:pointer;color:var(--ink)}
-  .tab.on{background:var(--navy);color:#fff;border-color:var(--navy)}
-  .legend{margin-left:auto;display:flex;gap:10px;font-size:12px;color:var(--muted)}
-  .legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:0}
-  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;position:relative;overflow:hidden}
-  .card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--c,#ddd)}
-  .card .top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
-  .card .name{font-weight:700;font-size:16px;line-height:1.3}
-  .card .no{font-size:12px;color:var(--muted);margin-right:4px}
-  .card .sub{font-size:13px;color:var(--muted)}
-  .pill{flex:none;font-size:13px;font-weight:700;color:#fff;background:var(--c,#bbb);border-radius:999px;padding:4px 10px}
-  .card .ago{font-size:11.5px;color:var(--muted)}
-  .card.closed{opacity:.6}
-  .s-free{--c:var(--free)} .s-some{--c:var(--some)} .s-busy{--c:var(--busy)} .s-closed{--c:var(--closed)}
-  .status{font-size:12px;color:var(--muted);margin:14px 0 0;text-align:center}
-  .fab{position:fixed;right:14px;bottom:14px;background:var(--accent);color:#fff;border:0;border-radius:999px;padding:12px 18px;font-size:14px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.18);cursor:pointer}
-  /* staff panel */
-  .sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;z-index:10}
-  .sheet.open{display:flex}
-  .panel{background:#fff;width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:20px 18px 28px;max-height:92vh;overflow:auto}
-  .panel h2{margin:0 0 4px;font-size:19px}
-  .panel .hint{font-size:13px;color:var(--muted);margin:0 0 14px}
-  .panel label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
-  .panel input,.panel textarea{width:100%;font-size:16px;padding:11px 12px;border:1px solid #ccc;border-radius:10px;font-family:inherit}
-  .row{display:flex;gap:8px;margin-top:14px}
-  .btn{flex:1;border:0;border-radius:12px;padding:13px;font-size:16px;font-weight:700;cursor:pointer;background:var(--navy);color:#fff}
-  .btn.ghost{background:#eee;color:var(--ink)}
-  .states{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
-  .sbtn{border:2px solid transparent;border-radius:14px;padding:18px 8px;font-size:18px;font-weight:800;color:#fff;background:var(--c);cursor:pointer}
-  .sbtn.cur{border-color:var(--ink);box-shadow:0 0 0 3px #fff inset}
-  .msg{min-height:20px;font-size:13.5px;margin-top:10px}
-  .msg.err{color:var(--busy)} .msg.ok{color:var(--free)}
-  .who{font-size:13px;color:var(--muted);margin-bottom:6px}
-  .count{font-size:12px;color:var(--muted);text-align:right;margin-top:4px}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d3b2e">
+  <title>한어울림제 부스 현황</title>
+  <link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
-<header>
-  <div class="eyebrow">포항제철고등학교 · 2026. 12. 29.(화)</div>
-  <h1>제34회 한어울림제 부스 현황</h1>
-  <div class="meta">동아리·개별 부스 10:00 – 12:20 · 실시간 업데이트</div>
-</header>
+  <!-- 파일을 직접 열면(file://) 작동하지 않아서 안내를 띄워요 -->
+  <script>
+    if (location.protocol === "file:") document.addEventListener("DOMContentLoaded", function () {
+      document.body.insertAdjacentHTML("afterbegin",
+        '<p style="margin:0;padding:16px;background:#d8433a;color:#fff;font:600 16px/1.5 sans-serif;overflow-wrap:anywhere">' +
+        '⚠ 파일을 직접 열어서 작동하지 않아요.<br>터미널에서 <b>python3 -m http.server 8000</b> 을 켠 뒤<br>' +
+        '크롬 주소창에 <b>http://localhost:8000/' + location.pathname.split("/").pop() + '</b> 로 열어 주세요.</p>');
+    });
+  </script>
+  <header class="hero">
+    <p class="eyebrow">제34회 · 12. 29.(화) · 부스 10:00–12:20</p>
+    <h1>한어울림제 <span>부스 현황</span></h1>
+    <ul id="summary" class="summary" aria-label="상태별 부스 수">
+      <li class="st-free"><b>-</b><span>여유</span></li>
+      <li class="st-some"><b>-</b><span>대기 조금</span></li>
+      <li class="st-busy"><b>-</b><span>대기 많음</span></li>
+      <li class="st-closed"><b>-</b><span>마감</span></li>
+    </ul>
+    <nav class="views" aria-label="보기 방식">
+      <button type="button" data-view="list" class="on">📋 부스 목록</button>
+      <button type="button" data-view="map">🗺 층별 배치도</button>
+    </nav>
+  </header>
 
-<div class="wrap">
-  <div class="notice" id="notice"><b>📢 행사부 공지</b><span id="noticeText"></span></div>
-
-  <div class="bar">
-    <button class="tab on" data-f="all">전체</button>
-    <button class="tab" data-f="play">체험</button>
-    <button class="tab" data-f="food">먹거리</button>
-    <div class="legend">
-      <span><i style="background:var(--free)"></i>여유</span>
-      <span><i style="background:var(--some)"></i>보통</span>
-      <span><i style="background:var(--busy)"></i>혼잡</span>
-      <span><i style="background:var(--closed)"></i>마감</span>
+  <div class="toolbar">
+    <div class="toolbar-row">
+      <nav class="filters" aria-label="분류">
+        <button type="button" data-cat="all" class="on">전체<span class="n"></span></button>
+        <button type="button" data-cat="food">먹거리<span class="n"></span></button>
+        <button type="button" data-cat="experience">체험<span class="n"></span></button>
+        <button type="button" data-cat="game">게임<span class="n"></span></button>
+      </nav>
+      <button id="refreshBtn" class="refresh" type="button" aria-label="새로고침">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66" /><path d="M20 4v5h-5" /></svg>
+        <span id="cool" class="cool"></span>
+      </button>
     </div>
+    <p id="netStatus" class="net" aria-live="polite">불러오는 중…</p>
   </div>
 
-  <div class="grid" id="grid"></div>
-  <div class="status" id="conn">연결 중…</div>
-</div>
+  <p id="notice" class="notice-bar" aria-live="polite" hidden></p>
+  <p id="testBadge" class="notice test" hidden>🧪 테스트 모드 · 가짜 데이터예요</p>
+  <p id="pauseNote" class="notice" hidden>⏸ 자동 새로고침이 멈췄어요. 화면을 터치하면 다시 시작해요.</p>
 
-<button class="fab" id="openStaff">운영자 로그인</button>
-
-<div class="sheet" id="sheet">
-  <div class="panel">
-    <!-- login -->
-    <div id="loginView">
-      <h2>운영자 로그인</h2>
-      <p class="hint">부스에 나눠 준 아이디와 비밀번호를 넣으세요. 아이디는 @ 앞부분만 써도 됩니다.</p>
-      <label for="id">아이디</label>
-      <input id="id" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="예: artlab">
-      <label for="pw">비밀번호</label>
-      <input id="pw" type="password" inputmode="numeric" autocomplete="current-password">
-      <div class="msg" id="loginMsg"></div>
-      <div class="row">
-        <button class="btn ghost" data-close>닫기</button>
-        <button class="btn" id="loginBtn">로그인</button>
-      </div>
+  <main>
+    <div id="listTools" class="list-tools">
+      <input id="search" type="search" placeholder="🔍 부스 이름·메뉴 검색" autocomplete="off" enterkeyhint="search">
+      <button id="sortBtn" type="button" class="sort" aria-pressed="false">여유 먼저</button>
     </div>
+    <ul id="boothList" class="list"></ul>
+    <p id="empty" class="empty" hidden>해당 분류의 부스가 없어요.</p>
+    <div id="mapView" class="map" hidden></div>
 
-    <!-- booth -->
-    <div id="boothView" style="display:none">
-      <div class="who" id="boothWho"></div>
-      <h2 id="boothTitle"></h2>
-      <p class="hint">지금 상태를 누르면 바로 현황판에 반영됩니다.</p>
-      <div class="states" id="stateBtns">
-        <button class="sbtn s-free" data-s="free">여유</button>
-        <button class="sbtn s-some" data-s="some">보통</button>
-        <button class="sbtn s-busy" data-s="busy">혼잡</button>
-        <button class="sbtn s-closed" data-s="closed">마감</button>
+    <section class="perf" aria-labelledby="perfTitle">
+      <div class="perf-head">
+        <h2 id="perfTitle">오후 공연</h2>
+        <span class="place">📍 체육관</span>
       </div>
-      <div class="msg" id="boothMsg"></div>
-      <div class="row">
-        <button class="btn ghost" data-close>닫기</button>
-        <button class="btn ghost" data-logout>로그아웃</button>
-      </div>
-    </div>
+      <ol id="perfList" class="timeline"></ol>
+    </section>
+  </main>
 
-    <!-- admin -->
-    <div id="adminView" style="display:none">
-      <div class="who">행사부 (admin)</div>
-      <h2>공지 수정</h2>
-      <p class="hint">현황판 맨 위에 보이는 공지입니다. 60자 이내. 비우고 저장하면 공지가 사라집니다.</p>
-      <textarea id="noticeIn" rows="3" maxlength="60"></textarea>
-      <div class="count" id="noticeCount">0 / 60</div>
-      <div class="msg" id="adminMsg"></div>
-      <div class="row">
-        <button class="btn ghost" data-logout>로그아웃</button>
-        <button class="btn" id="noticeSave">공지 저장</button>
-      </div>
-    </div>
-  </div>
-</div>
+  <footer class="foot">
+    <p class="foot-wifi">📶 와이파이가 느리거나 안 열리면<br><b>모바일 데이터(LTE·5G)</b>로 접속해 보세요.</p>
+    상태는 각 부스가 직접 입력해요.<br>실제와 조금 다를 수 있어요.
+  </footer>
 
-<script type="module">
-const BOOTHS = [
-  {id:"jewoong",     no:1,  name:"제웅쌤 실종 사건",        what:"방탈출",              place:"2-5",       cat:"play"},
-  {id:"geogames",    no:2,  name:"GeoGAMES",               what:"게임",                place:"1-3",       cat:"play"},
-  {id:"broadcast",   no:3,  name:"방송부",                  what:"귀신의집",             place:"소강당",     cat:"play"},
-  {id:"artlab",      no:4,  name:"아트랩",                  what:"키링 제작",            place:"1-8",       cat:"play"},
-  {id:"lucky7",      no:5,  name:"럭키세븐 오락실",          what:"오락실",               place:"2-3",       cat:"play"},
-  {id:"retroaxel",   no:6,  name:"레트로악셀",               what:"쫀드기·뽑기",          place:"1-6",       cat:"play"},
-  {id:"peercounsel", no:7,  name:"또래상담부",               what:"모루인형 만들기",       place:"위클래스",   cat:"play"},
-  {id:"newfolder",   no:8,  name:"새폴더",                  what:"귀신의집·음료",         place:"창의융합실", cat:"play"},
-  {id:"library",     no:9,  name:"도서부",                  what:"도서 약국",             place:"도서관",     cat:"play"},
-  {id:"meditech",    no:10, name:"MEDITECH",               what:"흥신소·소떡소떡",       place:"1-7",       cat:"play"},
-  {id:"hotteok",     no:11, name:"레전더리 호떡가게",         what:"호떡·라테",            place:"2-6",       cat:"food"},
-  {id:"pocha",       no:12, name:"포철포차",                 what:"포장마차",             place:"2-7",       cat:"food"},
-  {id:"jumo",        no:13, name:"주모! 여기요!",            what:"핫초코·찐빵·찹쌀떡",    place:"1-9",       cat:"food"},
-  {id:"deopbap",     no:14, name:"짐이 비빔인 줄 알았느냐? 덮밥이니라!", what:"덮밥",  place:"1-4",       cat:"food"},
-  {id:"tteoklim",    no:15, name:"떡림",                    what:"떡볶이·오뎅",           place:"1-5",       cat:"food"},
-  {id:"parkgane",    no:16, name:"박가네 종갓집",             what:"불닭 오믈렛",           place:"2-8",       cat:"food"},
-  {id:"malatang",    no:17, name:"麻辣烫",                  what:"마라탕",               place:"2-9",       cat:"food"},
-  {id:"jjimjil",     no:18, name:"너내꺼로찜했다",            what:"찜질방 먹을거리",        place:"2-4",       cat:"food"},
-  {id:"esports",     no:19, name:"비전활성부",               what:"e스포츠대회",           place:"학생회의실", cat:"play"},
-];
-const LABEL = {free:"여유", some:"보통", busy:"혼잡", closed:"마감"};
-const DOMAIN = "@festival.local";
-const ADMIN = "admin" + DOMAIN;
-
-const firebaseConfig = {
-  apiKey: "AIzaSyD2zk66QbNmZIdc7YZWD3t2C9c2ay6BjdY",
-  authDomain: "haneoulrim.firebaseapp.com",
-  projectId: "haneoulrim",
-  storageBucket: "haneoulrim.firebasestorage.app",
-  messagingSenderId: "1096751272366",
-  appId: "1:1096751272366:web:f9a21ff424b8e82a24783f"
-};
-
-const $ = s => document.querySelector(s);
-let data = {};
-let filter = "all";
-
-function ago(ts){
-  if(!ts) return "";
-  const t = ts.toMillis ? ts.toMillis() : ts;
-  const m = Math.max(0, Math.round((Date.now() - t)/60000));
-  return m < 1 ? "방금 전 변경" : m < 60 ? `${m}분 전 변경` : `${Math.floor(m/60)}시간 전 변경`;
-}
-function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
-
-function render(){
-  const g = $("#grid");
-  g.innerHTML = BOOTHS.filter(b => filter==="all" || b.cat===filter).map(b=>{
-    const d = data[b.id] || {};
-    const s = LABEL[d.state] ? d.state : null;
-    return `<div class="card ${s?"s-"+s:""} ${s==="closed"?"closed":""}">
-      <div class="top">
-        <div class="name"><span class="no">${b.no}</span>${esc(b.name)}</div>
-        <span class="pill">${s?LABEL[s]:"준비 중"}</span>
-      </div>
-      <div class="sub">${esc(b.what)} · 📍 ${esc(b.place)}</div>
-      <div class="ago">${s?ago(d.updatedAt):""}</div>
-    </div>`;
-  }).join("");
-  const n = data._notice;
-  if(n && n.text){ $("#noticeText").textContent = n.text; $("#notice").style.display="block"; }
-  else $("#notice").style.display="none";
-}
-
-document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{
-  document.querySelectorAll(".tab").forEach(x=>x.classList.remove("on"));
-  t.classList.add("on"); filter=t.dataset.f; render();
-});
-setInterval(render, 30000);
-render();
-
-/* ---------- demo preview (?demo) ---------- */
-if (new URLSearchParams(location.search).has("demo")) {
-  const st=["free","some","busy","free","some","closed","free","busy","free","some","busy","busy","some","free","busy","some","free","free","some"];
-  BOOTHS.forEach((b,i)=>data[b.id]={state:st[i],updatedAt:Date.now()-i*90000});
-  data._notice={text:"12:00부터 체육관 출입이 통제됩니다. 오후 공연은 13:30 시작!"};
-  $("#conn").textContent="미리보기 (실제 데이터 아님)"; render();
-} else {
-  start();
-}
-
-async function start(){
-  const V = "10.12.5";
-  const [{initializeApp},{getFirestore,doc,onSnapshot,setDoc,serverTimestamp,deleteField},{getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged}] =
-    await Promise.all([
-      import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`),
-      import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`),
-      import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`),
-    ]);
-  const app = initializeApp(firebaseConfig);
-  const db = getFirestore(app);
-  const auth = getAuth(app);
-  const ref = doc(db, "festival", "status");
-
-  onSnapshot(ref, snap=>{
-    data = snap.exists() ? snap.data() : {};
-    $("#conn").textContent = "실시간 연결됨 · 상태는 각 부스가 직접 바꿉니다";
-    render(); syncButtons();
-  }, err=>{ $("#conn").textContent = "연결 오류: 새로고침해 주세요"; console.error(err); });
-
-  /* ----- staff ----- */
-  let me = null;   // booth id or "admin"
-  const sheet = $("#sheet");
-  $("#openStaff").onclick = ()=>{ sheet.classList.add("open"); showView(); };
-  document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>sheet.classList.remove("open"));
-  sheet.onclick = e=>{ if(e.target===sheet) sheet.classList.remove("open"); };
-  document.querySelectorAll("[data-logout]").forEach(b=>b.onclick=async()=>{ await signOut(auth); });
-
-  function showView(){
-    $("#loginView").style.display = me ? "none" : "block";
-    $("#boothView").style.display = me && me!=="admin" ? "block" : "none";
-    $("#adminView").style.display = me==="admin" ? "block" : "none";
-  }
-  function syncButtons(){
-    if(!me || me==="admin") return;
-    const cur = (data[me]||{}).state;
-    document.querySelectorAll(".sbtn").forEach(b=>b.classList.toggle("cur", b.dataset.s===cur));
-  }
-
-  onAuthStateChanged(auth, u=>{
-    if(!u){ me=null; $("#openStaff").textContent="운영자 로그인"; showView(); return; }
-    const email = (u.email||"").toLowerCase();
-    if(email===ADMIN){ me="admin"; $("#noticeIn").value=(data._notice||{}).text||""; updCount(); }
-    else {
-      const id = email.split("@")[0];
-      const b = BOOTHS.find(x=>x.id===id);
-      me = id;
-      $("#boothWho").textContent = `${id} 로그인됨`;
-      $("#boothTitle").textContent = b ? `${b.no}. ${b.name}` : id;
-    }
-    $("#openStaff").textContent = me==="admin" ? "공지 수정" : "내 부스 상태 바꾸기";
-    showView(); syncButtons();
-  });
-
-  $("#loginBtn").onclick = async ()=>{
-    let id = $("#id").value.trim().toLowerCase();
-    const pw = $("#pw").value;
-    if(!id || !pw){ setMsg("#loginMsg","아이디와 비밀번호를 넣어 주세요.",true); return; }
-    if(!id.includes("@")) id += DOMAIN;
-    setMsg("#loginMsg","로그인 중…");
-    try{ await signInWithEmailAndPassword(auth, id, pw); $("#pw").value=""; setMsg("#loginMsg",""); }
-    catch(e){ setMsg("#loginMsg","아이디 또는 비밀번호가 맞지 않습니다.",true); }
-  };
-  $("#pw").addEventListener("keydown", e=>{ if(e.key==="Enter") $("#loginBtn").click(); });
-
-  document.querySelectorAll(".sbtn").forEach(b=>b.onclick=async()=>{
-    if(!me || me==="admin") return;
-    const s = b.dataset.s;
-    setMsg("#boothMsg","저장 중…");
-    try{
-      await setDoc(ref, {[me]:{state:s, updatedAt:serverTimestamp()}}, {merge:true});
-      setMsg("#boothMsg", `‘${LABEL[s]}’(으)로 바꿨어요.`, false, true);
-    }catch(e){
-      setMsg("#boothMsg", e.code==="permission-denied" ? "너무 빨리 눌렀어요. 2초 뒤 다시 눌러 주세요." : "저장 실패: 인터넷 연결을 확인해 주세요.", true);
-    }
-  });
-
-  function updCount(){ $("#noticeCount").textContent = `${$("#noticeIn").value.length} / 60`; }
-  $("#noticeIn").addEventListener("input", updCount);
-  $("#noticeSave").onclick = async ()=>{
-    const text = $("#noticeIn").value.trim().slice(0,60);
-    setMsg("#adminMsg","저장 중…");
-    try{
-      await setDoc(ref, {_notice:{text, updatedAt:serverTimestamp()}}, {merge:true});
-      setMsg("#adminMsg", text ? "공지를 올렸어요." : "공지를 내렸어요.", false, true);
-    }catch(e){
-      setMsg("#adminMsg", e.code==="permission-denied" ? "너무 빨리 눌렀어요. 2초 뒤 다시 저장해 주세요." : "저장 실패: 인터넷 연결을 확인해 주세요.", true);
-    }
-  };
-}
-
-function setMsg(sel, t, err=false, ok=false){
-  const el=$(sel); el.textContent=t; el.className="msg"+(err?" err":"")+(ok?" ok":"");
-}
-</script>
+  <script type="module" src="app.js?v=3"></script>
 </body>
 </html>
