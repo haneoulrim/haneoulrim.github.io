@@ -1,5 +1,6 @@
-// 운영자용 화면 (staff.html)
-// - 부스 계정(booth07)   → 내 부스 상태 버튼 4개
+// 운영자 창 (index.html 안의 "🔑 운영자" 창)
+// - 손님 화면(app.js)이 "운영자" 버튼을 눌렀을 때만 이 파일을 불러와요
+// - 부스 계정(artlab)    → 내 부스 상태 버튼 4개
 // - 행사부 계정(admin)   → 손님 화면 맨 위에 뜨는 공지 한 줄 쓰기
 import { firebaseConfig, TEST_MODE, STATES, STALE_MS } from "./config.js";
 
@@ -11,6 +12,8 @@ const WARN_MS = STALE_MS - 5 * 60 * 1000;    // 25분 지나면 "눌러 주세�
 const TEST_KEY = "festival-test-writes";     // 테스트 모드에서 고객 화면과 공유하는 저장소
 const SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
 const $ = (id) => document.getElementById(id);
+const BASE_TITLE = document.title;
+const STAFF_FLAG = "festival-staff";         // 로그인해 둔 기기 표시 (다음에 열 때 운영자 버튼 바로 보이게)
 
 let fb = null;         // Firebase 함수 모음 (테스트 모드에서는 안 불러옴)
 let boothId = null;    // 로그인한 계정 ID (booth07 또는 admin)
@@ -28,17 +31,20 @@ function showLogin(msg = "") {
   $("loginView").hidden = false;
   $("loginMsg").textContent = msg;
   $("loginBtn").disabled = false;
+  try { localStorage.removeItem(STAFF_FLAG); } catch {}
   renderReminder();
 }
 
 // data = 상태 문서 전체 { booth01: {state, updatedAt(ms)}, _notice: {text, updatedAt}, ... }
 function showMain(id, data = {}) {
   boothId = id;
+  try { localStorage.setItem(STAFF_FLAG, "1"); } catch {}
   $("loginView").hidden = true;
   if (id === ADMIN_ID) {
     $("adminView").hidden = false;
     $("boothView").hidden = true;
     showNotice(data[NOTICE_KEY]);
+    renderReminder();
     return;
   }
   const b = booths.find((x) => x.id === id);
@@ -58,10 +64,18 @@ function markCurrent(state) {
   $("current").textContent = STATES[state] ? "지금 상태: " + STATES[state].label : "아직 입력한 상태가 없어요";
 }
 
-// 마지막 업데이트 후 25분이 지나면 노란 알림
+// 마지막 업데이트 후 25분이 지나면 노란 알림 (+ 손님 화면 오른쪽 아래 버튼에도 표시)
 function renderReminder() {
   const box = $("reminder");
-  if (!boothId || boothId === ADMIN_ID) { box.hidden = true; document.title = "한어울림제 부스 운영자"; return; }
+  const fab = $("staffFab");
+  document.body.classList.toggle("has-fab", !!boothId);
+  if (fab) fab.hidden = !boothId;
+  if (!boothId || boothId === ADMIN_ID) {
+    box.hidden = true;
+    document.title = BASE_TITLE;
+    if (fab) { fab.className = "staff-fab"; fab.textContent = "📢 공지 쓰기"; }
+    return;
+  }
   const min = Math.floor((Date.now() - lastSavedAt) / 60000);
   const closed = currentState === "closed"; // 마감은 다시 누르지 않아도 돼요
   const late = !closed && (!lastSavedAt || Date.now() - lastSavedAt > WARN_MS);
@@ -74,7 +88,16 @@ function renderReminder() {
     : late
       ? `⏰ <b>마지막 업데이트 ${min}분 전</b><br>곧 손님 화면에 “정보 오래됨”으로 보여요. 상황이 그대로여도 한 번 눌러 주세요.`
       : `마지막 업데이트 <b>${min < 1 ? "방금" : min + "분 전"}</b>`;
-  document.title = (late ? "⏰ " : "") + "한어울림제 부스 운영자"; // 탭 제목으로도 알림
+  document.title = (late ? "⏰ " : "") + BASE_TITLE; // 탭 제목으로도 알림
+  if (fab) {
+    fab.className = "staff-fab" + (late ? " late" : "");
+    fab.textContent = (late ? "⏰ 상태 눌러 주세요" : "✏️ 내 부스") + " · " + (STATES[currentState]?.label || "입력 전");
+  }
+}
+
+// 저장하면 손님 화면에도 바로 반영 (다시 읽지 않아요 = 읽기 0회)
+function tellPage(key, value, close) {
+  dispatchEvent(new CustomEvent("staff-saved", { detail: { key, value: { ...value, updatedAt: Date.now() }, close } }));
 }
 
 // 행사부 공지 칸
@@ -221,6 +244,7 @@ async function start() {
         renderReminder();
         $("result").className = "result ok";
         $("result").textContent = "반영됨 ✓ " + STATES[state].label;
+        tellPage(boothId, { state }, true); // 1초 뒤 창 닫고 손님 화면 보여 주기
       } catch (e) {
         console.warn(e);
         $("result").className = "result err";
@@ -247,6 +271,7 @@ async function start() {
     try {
       await withTimeout(api.save(NOTICE_KEY, { text }));
       showNotice({ text });
+      tellPage(NOTICE_KEY, { text }, false);
       $("noticeResult").className = "result ok";
       $("noticeResult").textContent = text ? "공지 올림 ✓" : "공지 내림 ✓";
     } catch (e) {

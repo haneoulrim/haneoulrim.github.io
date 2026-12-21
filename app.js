@@ -504,9 +504,46 @@ async function start() {
     await refresh();
   }
 
+  setupStaff();
   setInterval(tick, 1000);
   setInterval(renderViews, 30000);         // "N분 전" 글자만 갱신 (읽기 없음)
   setInterval(renderPerformances, 60000);  // 현재/다음 공연 강조 갱신
+}
+
+// ---------- 운영자 창 ----------
+// 손님은 이 창을 안 열면 로그인 프로그램(Firebase SDK)을 내려받지 않아요 → 손님 화면은 가볍게
+let staffLoading = null;
+const loadStaff = () => (staffLoading = staffLoading || import("./staff.js?v=3"));
+
+function setupStaff() {
+  const sheet = $("staffSheet");
+  const open = async () => {
+    touched();
+    sheet.hidden = false;
+    document.body.classList.add("sheet-open");
+    try { await loadStaff(); } catch (e) { console.warn(e); $("loginMsg").textContent = "운영자 화면을 불러오지 못했어요. 새로고침해 주세요."; }
+  };
+  const close = () => { sheet.hidden = true; document.body.classList.remove("sheet-open"); };
+
+  $("staffOpen").addEventListener("click", open);
+  $("staffFab").addEventListener("click", open);
+  $("staffClose").addEventListener("click", close);
+  sheet.addEventListener("click", (ev) => { if (ev.target === sheet) close(); });
+  addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !sheet.hidden) close(); });
+
+  // 운영자가 저장하면 내 화면에도 바로 반영
+  addEventListener("staff-saved", (ev) => {
+    const { key, value, close: shouldClose } = ev.detail;
+    status = { ...status, [key]: value };
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify({ status, savedAt })); } catch {}
+    render();
+    if (shouldClose) setTimeout(close, 1000);
+  });
+
+  // 예전 운영자 주소(staff.html)나 #staff 로 오면 바로 열기
+  if (location.hash === "#staff") { history.replaceState(null, "", location.pathname + location.search); open(); }
+  // 이 기기에서 로그인해 둔 적이 있으면 미리 불러와서 "내 부스" 버튼 보이기
+  else if (localStorage.getItem("festival-staff")) loadStaff().catch((e) => console.warn(e));
 }
 
 start();

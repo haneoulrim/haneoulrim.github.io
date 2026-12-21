@@ -625,3 +625,88 @@ main { padding: 14px 16px 0; max-width: 640px; margin: 0 auto; }
 .sort[aria-pressed="true"] { background: var(--free-bg); color: var(--free-fg); border-color: var(--free); }
 .sort[aria-pressed="true"]::before { content: "✓ "; }
 .foot-wifi { margin: 0 auto 14px; max-width: 320px; padding: 10px 12px; border-radius: 12px; background: var(--card); color: var(--text); font-size: 13.5px; line-height: 1.5; }
+
+/* ---------- 운영자 창 (손님 화면 안) ---------- */
+.staff-open {
+  position: absolute;
+  top: calc(14px + env(safe-area-inset-top));
+  right: 14px;
+  z-index: 1;
+  border: 1px solid rgba(255,255,255,.35);
+  background: rgba(255,255,255,.12);
+  color: #fff;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 6px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.staff-open + .eyebrow { padding-right: 92px; }
+.sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(0,0,0,.45);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.sheet-box {
+  width: 100%;
+  max-width: 560px;
+  max-height: 92vh;
+  max-height: 92dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--bg);
+  border-radius: 22px 22px 0 0;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  animation: sheet-up .2s ease-out;
+}
+@keyframes sheet-up { from { transform: translateY(40px); opacity: .5; } }
+.sheet-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px 10px 20px;
+  background: var(--bg);
+  font-size: 16px;
+}
+.sheet-close {
+  border: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--text);
+  font-size: 17px;
+  cursor: pointer;
+}
+.sheet .panel { margin-top: 0; }
+body.sheet-open { overflow: hidden; }
+.staff-fab {
+  position: fixed;
+  right: 14px;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  z-index: 50;
+  max-width: calc(100% - 28px);
+  border: 0;
+  border-radius: 999px;
+  padding: 13px 18px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  color: #fff;
+  background: var(--hero-2);
+  box-shadow: 0 6px 18px rgba(0,0,0,.25);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.staff-fab.late { background: var(--red); }
+body.has-fab .foot { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }

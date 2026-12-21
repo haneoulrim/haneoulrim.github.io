@@ -18,7 +18,8 @@
     });
   </script>
   <header class="hero">
-    <p class="eyebrow">제34회 · 12. 29.(화) · 부스 10:00–12:20</p>
+    <button id="staffOpen" class="staff-open" type="button">🔑 운영자</button>
+    <p class="eyebrow">제34회 · 12.29(화) 10:00–12:20</p>
     <h1>한어울림제 <span>부스 현황</span></h1>
     <ul id="summary" class="summary" aria-label="상태별 부스 수">
       <li class="st-free"><b>-</b><span>여유</span></li>
@@ -74,6 +75,79 @@
     <p class="foot-wifi">📶 와이파이가 느리거나 안 열리면<br><b>모바일 데이터(LTE·5G)</b>로 접속해 보세요.</p>
     상태는 각 부스가 직접 입력해요.<br>실제와 조금 다를 수 있어요.
   </footer>
+
+  <!-- 운영자 창 (🔑 운영자 버튼을 눌러야 열려요. 손님은 로그인 프로그램을 내려받지 않아요) -->
+  <div id="staffSheet" class="sheet" hidden>
+    <div class="sheet-box" role="dialog" aria-modal="true" aria-label="부스 운영자">
+      <div class="sheet-head">
+        <b>🔑 부스 운영자</b>
+        <button id="staffClose" class="sheet-close" type="button" aria-label="닫기">✕</button>
+      </div>
+      <!-- 1) 로그인 화면 -->
+      <form id="loginView" class="panel" hidden>
+        <h2 class="panel-title">로그인</h2>
+        <p class="sub">학생회에서 받은 부스 아이디와 비밀번호를 입력하세요.</p>
+        <label>부스 아이디
+          <input id="email" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="예: artlab" required>
+        </label>
+        <label>비밀번호
+          <input id="password" type="password" autocomplete="current-password" required>
+        </label>
+        <button id="loginBtn" class="primary" type="submit">로그인</button>
+        <p id="loginMsg" class="msg" aria-live="polite"></p>
+      </form>
+
+      <!-- 2) 상태 바꾸기 화면 -->
+      <section id="boothView" class="panel" hidden>
+        <div class="booth-head">
+          <p class="sub">내 부스</p>
+          <h2 id="boothName" class="booth-name"></h2>
+          <p id="current" class="current"></p>
+        </div>
+
+        <p id="reminder" class="reminder" aria-live="polite" hidden></p>
+
+        <p class="hint">지금 상황에 맞는 버튼을 눌러 주세요</p>
+        <div class="big-buttons">
+          <button type="button" data-state="free" class="st-free">
+            <b>여유</b><small>바로 이용 가능</small>
+          </button>
+          <button type="button" data-state="some" class="st-some">
+            <b>대기 조금</b><small>조금 기다려요</small>
+          </button>
+          <button type="button" data-state="busy" class="st-busy">
+            <b>대기 많음</b><small>줄이 길어요</small>
+          </button>
+          <button type="button" data-state="closed" class="st-closed">
+            <b>마감·품절</b><small>지금은 이용 불가</small>
+          </button>
+        </div>
+
+        <p id="result" class="result" aria-live="assertive"></p>
+        <button class="link logout" type="button">로그아웃</button>
+      </section>
+
+      <!-- 3) 행사부 공지 화면 (admin 계정) -->
+      <section id="adminView" class="panel" hidden>
+        <div class="booth-head">
+          <p class="sub">행사부</p>
+          <h2 class="booth-name">📢 공지 한 줄</h2>
+          <p class="sub">손님 화면 맨 위에 보여요. 예) 장기자랑 10분 늦게 시작해요</p>
+        </div>
+        <p id="noticeNow" class="current"></p>
+        <label class="notice-label">새 공지
+          <textarea id="noticeInput" rows="3" placeholder="짧게 써 주세요"></textarea>
+          <span id="noticeCount" class="count"></span>
+        </label>
+        <button id="noticePost" class="primary" type="button">공지 올리기</button>
+        <button id="noticeClear" class="secondary" type="button">공지 내리기</button>
+        <p id="noticeResult" class="result" aria-live="assertive"></p>
+        <button class="link logout" type="button">로그아웃</button>
+      </section>
+    </div>
+  </div>
+  <!-- 로그인한 운영자에게만 보이는 버튼 -->
+  <button id="staffFab" class="staff-fab" type="button" hidden></button>
 
   <script type="module" src="app.js?v=3"></script>
 </body>
