@@ -5,7 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0d3b2e">
   <title>한어울림제 부스 현황</title>
-  <link rel="stylesheet" href="style.css?v=3">
+  <meta name="description" content="제34회 한어울림제 부스별 대기 상황을 실시간으로 확인하세요.">
+  <!-- 카톡·인스타에 링크를 보낼 때 뜨는 미리보기 -->
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://haneoulrim.github.io/">
+  <meta property="og:title" content="한어울림제 부스 현황">
+  <meta property="og:description" content="제34회 한어울림제 · 12.29(화) · 어느 부스가 한산한지 지금 바로 확인하세요">
+  <meta property="og:image" content="https://haneoulrim.github.io/og.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
   <!-- 파일을 직접 열면(file://) 작동하지 않아서 안내를 띄워요 -->
@@ -50,6 +60,7 @@
   </div>
 
   <p id="notice" class="notice-bar" aria-live="polite" hidden></p>
+  <p id="hoursNote" class="notice hours" hidden></p>
   <p id="testBadge" class="notice test" hidden>🧪 테스트 모드 · 가짜 데이터예요</p>
   <p id="pauseNote" class="notice" hidden>⏸ 자동 새로고침이 멈췄어요. 화면을 터치하면 다시 시작해요.</p>
 
@@ -67,6 +78,7 @@
         <h2 id="perfTitle">오후 공연</h2>
         <span class="place">📍 체육관</span>
       </div>
+      <p id="perfDelay" class="perf-delay" hidden></p>
       <ol id="perfList" class="timeline"></ol>
     </section>
   </main>
@@ -83,6 +95,7 @@
         <b>🔑 부스 운영자</b>
         <button id="staffClose" class="sheet-close" type="button" aria-label="닫기">✕</button>
       </div>
+      <p id="staffLoading" class="staff-loading">불러오는 중… (와이파이가 느리면 몇 초 걸려요)</p>
       <!-- 1) 로그인 화면 -->
       <form id="loginView" class="panel" hidden>
         <h2 class="panel-title">로그인</h2>
@@ -124,24 +137,60 @@
         </div>
 
         <p id="result" class="result" aria-live="assertive"></p>
+
+        <div class="soldout-box">
+          <label class="notice-label">🚫 일부 품절 메뉴
+            <small class="sub">부스는 열려 있는데 몇 가지만 다 팔렸을 때 적어 주세요</small>
+            <input id="soldoutInput" type="text" placeholder="예: 찐빵, 핫초코" autocomplete="off">
+          </label>
+          <div class="two">
+            <button id="soldoutSave" class="secondary" type="button">품절 표시</button>
+            <button id="soldoutClear" class="secondary" type="button">품절 지우기</button>
+          </div>
+          <p id="soldoutResult" class="result small" aria-live="polite"></p>
+        </div>
+
         <button class="link logout" type="button">로그아웃</button>
       </section>
 
-      <!-- 3) 행사부 공지 화면 (admin 계정) -->
+      <!-- 3) 행사부 화면 (admin 계정) -->
       <section id="adminView" class="panel" hidden>
         <div class="booth-head">
           <p class="sub">행사부</p>
-          <h2 class="booth-name">📢 공지 한 줄</h2>
-          <p class="sub">손님 화면 맨 위에 보여요. 예) 장기자랑 10분 늦게 시작해요</p>
+          <h2 class="booth-name">행사부 관리</h2>
         </div>
+
+        <h3 class="admin-h">📢 공지 한 줄</h3>
+        <p class="sub">손님 화면 맨 위에 보여요. 예) 장기자랑 10분 늦게 시작해요</p>
         <p id="noticeNow" class="current"></p>
         <label class="notice-label">새 공지
-          <textarea id="noticeInput" rows="3" placeholder="짧게 써 주세요"></textarea>
+          <textarea id="noticeInput" rows="2" placeholder="짧게 써 주세요"></textarea>
           <span id="noticeCount" class="count"></span>
         </label>
-        <button id="noticePost" class="primary" type="button">공지 올리기</button>
-        <button id="noticeClear" class="secondary" type="button">공지 내리기</button>
-        <p id="noticeResult" class="result" aria-live="assertive"></p>
+        <label class="check"><input id="noticeUrgent" type="checkbox"> 긴급 공지 (빨간색으로 크게)</label>
+        <div class="two">
+          <button id="noticePost" class="primary" type="button">공지 올리기</button>
+          <button id="noticeClear" class="secondary" type="button">공지 내리기</button>
+        </div>
+        <p id="noticeResult" class="result small" aria-live="assertive"></p>
+
+        <h3 class="admin-h">⏱ 공연 지연</h3>
+        <p id="delayNow" class="current"></p>
+        <div id="delayBtns" class="chips">
+          <button type="button" data-delay="0">정시</button>
+          <button type="button" data-delay="5">5분</button>
+          <button type="button" data-delay="10">10분</button>
+          <button type="button" data-delay="15">15분</button>
+          <button type="button" data-delay="20">20분</button>
+          <button type="button" data-delay="30">30분</button>
+        </div>
+        <p id="delayResult" class="result small" aria-live="assertive"></p>
+
+        <h3 class="admin-h">🏷 부스 상태 관리</h3>
+        <p class="sub">⚠ 30분 넘게 안 바뀐 부스가 위에 보여요. 부스를 누르면 대신 바꿀 수 있어요. (부스에 연락해서 확인한 뒤에 바꿔 주세요)</p>
+        <ul id="adminBooths" class="admin-booths"></ul>
+        <p id="adminResult" class="result small" aria-live="assertive"></p>
+
         <button class="link logout" type="button">로그아웃</button>
       </section>
     </div>
@@ -149,6 +198,6 @@
   <!-- 로그인한 운영자에게만 보이는 버튼 -->
   <button id="staffFab" class="staff-fab" type="button" hidden></button>
 
-  <script type="module" src="app.js?v=3"></script>
+  <script type="module" src="app.js?v=4"></script>
 </body>
 </html>

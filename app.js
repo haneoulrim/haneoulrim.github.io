@@ -1,7 +1,7 @@
 // 고객용 화면 (index.html)
 import {
-  firebaseConfig, TEST_MODE, REFRESH_MS, COOLDOWN_MS, IDLE_STOP_MS, STALE_MS, STATES, CATEGORIES
-} from "./config.js";
+  firebaseConfig, TEST_MODE, REFRESH_MS, COOLDOWN_MS, IDLE_STOP_MS, STALE_MS, STATES, CATEGORIES, FESTIVAL
+} from "./config.js?v=4";
 
 const CACHE_KEY = "festival-status-v1";
 const CACHE_MAX_MS = 12 * 60 * 60 * 1000; // 12시간 넘은 저장 데이터는 버려요 (테스트 날 데이터가 축제 날 보이지 않게)
@@ -61,7 +61,10 @@ async function fetchFirestore() {
       const f = (v.mapValue && v.mapValue.fields) || {};
       out[id] = {
         state: f.state && f.state.stringValue,
-        text: f.text && f.text.stringValue, // _notice(행사부 공지)일 때
+        soldout: f.soldout && f.soldout.stringValue,              // 부스: 일부 품절 메뉴
+        text: f.text && f.text.stringValue,                       // _notice: 행사부 공지
+        urgent: !!(f.urgent && f.urgent.booleanValue),            // _notice: 긴급 공지
+        delay: Number(f.delay && f.delay.integerValue) || 0,      // _perf: 공연 지연(분)
         updatedAt: Date.parse(f.updatedAt && f.updatedAt.timestampValue) || 0
       };
     }
@@ -112,6 +115,7 @@ async function refresh() {
   } finally {
     loading = false;
     render();
+    dispatchEvent(new CustomEvent("status-updated", { detail: status })); // 행사부 화면도 같이 갱신
   }
 }
 
@@ -201,6 +205,7 @@ function renderList() {
         <span class="card-main">
           <span class="name">${esc(b.name)}</span>
           <span class="loc"><span aria-hidden="true">📍</span> ${esc(locText(b))}</span>
+          ${s && s.soldout && s.state !== "closed" ? `<span class="soldout">🚫 일부 품절: ${esc(s.soldout)}</span>` : ""}
         </span>
         <span class="pill"><i class="dot" aria-hidden="true"></i>${label}</span>
         <span class="meta">
@@ -232,7 +237,29 @@ function renderNotice() {
   const n = status._notice;
   const text = n && n.text ? n.text : "";
   $("notice").hidden = !text;
-  if (text) $("notice").innerHTML = `<b>📢 ${esc(text)}</b><small>${n.updatedAt ? ago(n.updatedAt) : ""}</small>`;
+  $("notice").classList.toggle("urgent", !!(text && n.urgent));
+  if (text) $("notice").innerHTML = `<b>${n.urgent ? "⚠ 긴급 · " : "📢 "}${esc(text)}</b><small>${n.updatedAt ? ago(n.updatedAt) : ""}</small>`;
+}
+
+// 축제 날 운영 시간 안내 (데이터를 읽지 않고 시계만 봐요)
+// 테스트 모드에서는 주소 끝에 &now=12:30 을 붙이면 축제 날 그 시각인 척해요
+function festNow() {
+  const d = new Date();
+  let nowMin = d.getHours() * 60 + d.getMinutes();
+  const pad = (n) => String(n).padStart(2, "0");
+  let isDay = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` === FESTIVAL.date;
+  const fakeNow = TEST_MODE && new URLSearchParams(location.search).get("now");
+  if (fakeNow) { nowMin = toMin(fakeNow); isDay = true; }
+  return { isDay, nowMin };
+}
+
+function renderHours() {
+  const { isDay, nowMin } = festNow();
+  let text = "";
+  if (isDay && nowMin < toMin(FESTIVAL.open)) text = `🕙 부스는 <b>${FESTIVAL.open}</b>에 열어요. 지금은 준비 중이에요.`;
+  else if (isDay && nowMin >= toMin(FESTIVAL.close)) text = "🎤 부스 운영이 끝났어요. <b>오후 공연</b>은 체육관에서 해요!";
+  $("hoursNote").hidden = !text;
+  if (text) $("hoursNote").innerHTML = text;
 }
 
 // 펼친 카드 안쪽: 사진 · 소개글 · 가격 · 찾아가는 길 (모두 있을 때만 보여줘요)
@@ -373,31 +400,42 @@ function renderBar() {
   $("pauseNote").hidden = !paused;
 }
 
-function render() { renderViews(); renderBar(); }
+function render() { renderViews(); renderBar(); renderHours(); renderPerformances(); }
 
 // 시간표는 처음 1번만 읽어 두고, 1분마다 "지금/다음" 강조만 다시 그려요
 // (와이파이가 잠깐 끊겨도 시간표가 사라지지 않게)
 let perfList = null;
+let perfLoading = null;
 async function renderPerformances() {
   if (!perfList) {
-    try { perfList = await loadJSON("performances.json"); } catch (e) { console.warn(e); }
+    perfLoading = perfLoading || loadJSON("performances.json"); // 여러 번 불러도 파일은 1번만 받기
+    try { perfList = await perfLoading; } catch (e) { console.warn(e); perfLoading = null; }
   }
   const list = perfList || [];
-  const d = new Date();
-  const nowMin = d.getHours() * 60 + d.getMinutes();
-  const toMin = (t) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
-  const cur = list.findIndex((p) => toMin(p.start) <= nowMin && nowMin < toMin(p.end));
-  const next = list.findIndex((p) => toMin(p.start) > nowMin);
-  $("perfList").innerHTML = list.map((p, i) => {
-    const cls = i === cur ? "now" : i === next ? "next" : toMin(p.end) <= nowMin ? "past" : "";
+  const { isDay, nowMin } = festNow(); // 축제 날에만 "지금 공연 중 / 다음 순서"를 표시해요
+  // 행사부가 "N분 지연"을 넣으면 모든 시간을 N분씩 뒤로 미뤄서 보여줘요
+  const delay = (status._perf && status._perf.delay) || 0;
+  $("perfDelay").hidden = !delay;
+  if (delay) $("perfDelay").textContent = `⏱ 공연이 ${delay}분 늦어지고 있어요. 아래는 바뀐 시간이에요.`;
+  const startOf = (p) => toMin(p.start) + delay;
+  const endOf = (p) => toMin(p.end) + delay;
+  const cur = isDay ? list.findIndex((p) => startOf(p) <= nowMin && nowMin < endOf(p)) : -1;
+  const next = isDay ? list.findIndex((p) => startOf(p) > nowMin) : -1;
+  const html = list.map((p, i) => {
+    const cls = i === cur ? "now" : i === next ? "next" : isDay && endOf(p) <= nowMin ? "past" : "";
     const tag = i === cur ? '<span class="tag">지금 공연 중</span>'
       : i === next ? '<span class="tag">다음 순서</span>' : "";
     return `<li class="${cls}">
-      <span class="t">${esc(p.start)}</span>
+      <span class="t">${hm(startOf(p))}</span>
       <div class="what">${tag}<b>${esc(p.title)}</b><small>${esc(p.team)}</small></div>
     </li>`;
   }).join("") || '<li class="past"><div class="what">시간표를 불러오지 못했어요.</div></li>';
+  if (html !== lastPerfHTML) { $("perfList").innerHTML = html; lastPerfHTML = html; }
 }
+let lastPerfHTML = "";
+// "13:30" ↔ 810(분)
+function toMin(t) { const [h, m] = String(t).split(":").map(Number); return h * 60 + (m || 0); }
+function hm(min) { return `${String(Math.floor(min / 60) % 24).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`; }
 
 // ---------- 자동 새로고침 ----------
 // 화면이 보이는 동안에만 45초마다 읽기. 10분간 안 건드리면 멈춤 (무료 한도 절약)
@@ -416,6 +454,7 @@ function touched() {
 // ---------- 시작 ----------
 async function start() {
   $("testBadge").hidden = !TEST_MODE;
+  setupStaff(); // 데이터를 받기 전에도 🔑 운영자 버튼이 바로 눌리게
 
   document.querySelectorAll(".filters button").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -504,16 +543,15 @@ async function start() {
     await refresh();
   }
 
-  setupStaff();
   setInterval(tick, 1000);
   setInterval(renderViews, 30000);         // "N분 전" 글자만 갱신 (읽기 없음)
-  setInterval(renderPerformances, 60000);  // 현재/다음 공연 강조 갱신
+  setInterval(() => { renderPerformances(); renderHours(); }, 60000); // 현재/다음 공연 강조 · 운영 시간 안내 갱신
 }
 
 // ---------- 운영자 창 ----------
 // 손님은 이 창을 안 열면 로그인 프로그램(Firebase SDK)을 내려받지 않아요 → 손님 화면은 가볍게
 let staffLoading = null;
-const loadStaff = () => (staffLoading = staffLoading || import("./staff.js?v=3"));
+const loadStaff = () => (staffLoading = staffLoading || import("./staff.js?v=4"));
 
 function setupStaff() {
   const sheet = $("staffSheet");
@@ -521,7 +559,11 @@ function setupStaff() {
     touched();
     sheet.hidden = false;
     document.body.classList.add("sheet-open");
-    try { await loadStaff(); } catch (e) { console.warn(e); $("loginMsg").textContent = "운영자 화면을 불러오지 못했어요. 새로고침해 주세요."; }
+    try { await loadStaff(); } catch (e) {
+      console.warn(e);
+      staffLoading = null; // 다음에 누르면 다시 시도
+      $("staffLoading").textContent = "운영자 화면을 불러오지 못했어요. 와이파이를 확인하고(안 되면 데이터로) 닫았다가 다시 눌러 주세요.";
+    }
   };
   const close = () => { sheet.hidden = true; document.body.classList.remove("sheet-open"); };
 
@@ -534,9 +576,10 @@ function setupStaff() {
   // 운영자가 저장하면 내 화면에도 바로 반영
   addEventListener("staff-saved", (ev) => {
     const { key, value, close: shouldClose } = ev.detail;
-    status = { ...status, [key]: value };
+    status = { ...status, [key]: { ...status[key], ...value } };
     try { localStorage.setItem(CACHE_KEY, JSON.stringify({ status, savedAt })); } catch {}
     render();
+    dispatchEvent(new CustomEvent("status-updated", { detail: status }));
     if (shouldClose) setTimeout(close, 1000);
   });
 

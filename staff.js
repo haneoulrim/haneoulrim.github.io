@@ -2,12 +2,12 @@
 // - 손님 화면(app.js)이 "운영자" 버튼을 눌렀을 때만 이 파일을 불러와요
 // - 부스 계정(artlab)    → 내 부스 상태 버튼 4개
 // - 행사부 계정(admin)   → 손님 화면 맨 위에 뜨는 공지 한 줄 쓰기
-import { firebaseConfig, TEST_MODE, STATES, STALE_MS } from "./config.js";
+import { firebaseConfig, TEST_MODE, STATES, STALE_MS, NOTICE_MAX, SOLDOUT_MAX } from "./config.js?v=4";
 
 const EMAIL_DOMAIN = "@festival.local";      // 계정 이메일: artlab@festival.local
 const ADMIN_ID = "admin";                    // 행사부 계정: admin@festival.local
 const NOTICE_KEY = "_notice";                // 상태 문서 안의 공지 칸 이름
-const NOTICE_MAX = 60;                       // 공지 최대 글자 수 (firestore.rules와 같게)
+const PERF_KEY = "_perf";                    // 상태 문서 안의 공연 지연 칸 이름
 const WARN_MS = STALE_MS - 5 * 60 * 1000;    // 25분 지나면 "눌러 주세요" 알림
 const TEST_KEY = "festival-test-writes";     // 테스트 모드에서 고객 화면과 공유하는 저장소
 const SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
@@ -21,11 +21,14 @@ let booths = [];
 let busy = false;
 let lastSavedAt = 0;   // 내 부스를 마지막으로 업데이트한 시각 (ms)
 let currentState = null;
+let all = {};          // 상태 문서 전체 (행사부 화면용, 손님 화면이 45초마다 읽은 값을 같이 써요 → 추가 읽기 없음)
+let adminOpen = null;  // 행사부 화면에서 펼친 부스
 const SAVE_TIMEOUT_MS = 10000; // 10초 안에 저장이 안 끝나면 "연결이 느려요" 안내
 
 // ---------- 화면 전환 ----------
 function showLogin(msg = "") {
   boothId = null;
+  $("staffLoading").hidden = true;
   $("boothView").hidden = true;
   $("adminView").hidden = true;
   $("loginView").hidden = false;
@@ -38,12 +41,16 @@ function showLogin(msg = "") {
 // data = 상태 문서 전체 { booth01: {state, updatedAt(ms)}, _notice: {text, updatedAt}, ... }
 function showMain(id, data = {}) {
   boothId = id;
+  all = data;
+  $("staffLoading").hidden = true;
   try { localStorage.setItem(STAFF_FLAG, "1"); } catch {}
   $("loginView").hidden = true;
   if (id === ADMIN_ID) {
     $("adminView").hidden = false;
     $("boothView").hidden = true;
     showNotice(data[NOTICE_KEY]);
+    showDelay(data[PERF_KEY]);
+    renderAdmin();
     renderReminder();
     return;
   }
@@ -53,6 +60,8 @@ function showMain(id, data = {}) {
   $("boothView").hidden = false;
   $("result").textContent = "";
   markCurrent(data[id]?.state);
+  $("soldoutInput").value = data[id]?.soldout || "";
+  $("soldoutResult").textContent = "";
   lastSavedAt = data[id]?.updatedAt || 0;
   renderReminder();
 }
@@ -104,9 +113,56 @@ function tellPage(key, value, close) {
 function showNotice(n) {
   const text = (n && n.text) || "";
   $("noticeInput").value = text;
-  $("noticeNow").textContent = text ? "지금 공지: " + text : "지금 올라간 공지가 없어요";
+  $("noticeUrgent").checked = !!(n && n.urgent);
+  $("noticeNow").textContent = text ? `지금 공지${n.urgent ? " (긴급)" : ""}: ${text}` : "지금 올라간 공지가 없어요";
   $("noticeResult").textContent = "";
   $("noticeCount").textContent = `${text.length}/${NOTICE_MAX}`;
+}
+
+// 공연 지연
+function showDelay(p) {
+  const delay = (p && p.delay) || 0;
+  $("delayNow").textContent = delay ? `지금: ${delay}분 지연으로 보이는 중` : "지금: 시간표대로 (지연 없음)";
+  document.querySelectorAll("#delayBtns button").forEach((b) => b.classList.toggle("on", Number(b.dataset.delay) === delay));
+}
+
+// 글자를 HTML로 넣기 전에 안전하게 바꾸기 (부스가 적은 품절 글자에 코드가 들어 있어도 실행되지 않게)
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const agoText = (ms) => {
+  const min = Math.floor((Date.now() - ms) / 60000);
+  return min < 1 ? "방금" : min < 60 ? min + "분 전" : Math.floor(min / 60) + "시간 " + (min % 60) + "분 전";
+};
+
+// 행사부: 부스 19개 상태 한눈에 (오래된 부스가 위로)
+function renderAdmin() {
+  if (boothId !== ADMIN_ID) return;
+  const now = Date.now();
+  const rows = booths.map((b, i) => {
+    const s = all[b.id];
+    const known = s && STATES[s.state];
+    const old = !known || (s.state !== "closed" && now - s.updatedAt > STALE_MS);
+    return { b, s: known ? s : null, old, i };
+  }).sort((x, y) => (y.old - x.old) || (x.i - y.i));
+  const oldCount = rows.filter((r) => r.old).length;
+  $("adminBooths").innerHTML =
+    `<li class="ab-sum">${oldCount ? `⚠ 확인이 필요한 부스 <b>${oldCount}곳</b>` : "✅ 모든 부스가 30분 안에 업데이트했어요"}</li>` +
+    rows.map(({ b, s, old }) => `<li class="${old ? "old" : ""}${adminOpen === b.id ? " open" : ""}">
+      <button type="button" class="ab-head" data-id="${esc(b.id)}">
+        <span class="ab-name">${old ? "⚠ " : ""}${esc(b.name)}</span>
+        <span class="ab-st ${s ? "st-" + s.state : ""}">${s ? STATES[s.state].label : "입력 전"}</span>
+        <small>${s ? agoText(s.updatedAt) : "한 번도 안 누름"}${s && s.soldout ? " · 품절: " + esc(s.soldout) : ""}</small>
+      </button>
+      ${adminOpen === b.id ? `<div class="ab-btns">${Object.entries(STATES).map(([k, v]) =>
+        `<button type="button" class="st-${k}${s && s.state === k ? " on" : ""}" data-admin-state="${k}" data-id="${esc(b.id)}">${v.label}</button>`).join("")}</div>` : ""}
+    </li>`).join("");
+}
+
+// 저장 결과를 화면 아래 글자로
+function say(id, text, kind = "") {
+  $(id).className = "result small" + (kind ? " " + kind : "");
+  $(id).textContent = text;
 }
 
 const idFromEmail = (email) => String(email || "").split("@")[0];
@@ -121,7 +177,7 @@ const testApi = {
   async logout() { localStorage.removeItem("festival-test-login"); showLogin(); },
   async save(key, value) {
     const all = readTest();
-    all[key] = { ...value, updatedAt: Date.now() };
+    all[key] = { ...all[key], ...value, updatedAt: Date.now() }; // 실제 Firestore(merge)처럼 칸 안의 다른 값은 그대로
     localStorage.setItem(TEST_KEY, JSON.stringify(all));
     await new Promise((r) => setTimeout(r, 400)); // 저장하는 척
   },
@@ -200,7 +256,7 @@ function errorText(e) {
     return "아이디 또는 비밀번호가 틀렸어요.";
   if (code.includes("too-many-requests")) return "너무 많이 시도했어요. 잠시 후 다시 해 주세요.";
   if (code.includes("network")) return "인터넷 연결을 확인해 주세요.";
-  if (code.includes("permission-denied")) return "권한이 없어요. 계정 이메일이 부스 ID와 맞는지 확인해 주세요.";
+  if (code.includes("permission-denied")) return "저장이 거절됐어요. 2~3초 뒤 다시 눌러 보고, 계속 안 되면 학생회(행사부)에 알려 주세요.";
   return "문제가 생겼어요. 다시 시도해 주세요. (" + (code || e.message) + ")";
 }
 
@@ -223,7 +279,7 @@ async function start() {
     if (!email.includes("@")) email += EMAIL_DOMAIN; // "artlab"만 써도 되게
     $("loginBtn").disabled = true;
     $("loginMsg").textContent = "로그인 중…";
-    try { await api.login(email, $("password").value); }
+    try { await api.login(email, $("password").value); $("password").value = ""; }
     catch (e) { console.warn(e); showLogin(errorText(e)); }
   });
 
@@ -233,25 +289,28 @@ async function start() {
       if (busy) return;
       busy = true;
       const state = btn.dataset.state;
-      const all = document.querySelectorAll(".big-buttons button");
-      all.forEach((b) => (b.disabled = true));
+      const btns = document.querySelectorAll(".big-buttons button");
+      btns.forEach((b) => (b.disabled = true));
       $("result").className = "result";
       $("result").textContent = "저장 중…";
       try {
-        await withTimeout(api.save(boothId, { state }));
+        // 마감을 누르면 일부 품절 글자도 지워요 (다시 열었을 때 옛 품절이 다시 뜨지 않게)
+        const value = state === "closed" ? { state, soldout: "" } : { state };
+        await withTimeout(api.save(boothId, value));
         markCurrent(state);
+        if (state === "closed") $("soldoutInput").value = "";
         lastSavedAt = Date.now();
         renderReminder();
         $("result").className = "result ok";
         $("result").textContent = "반영됨 ✓ " + STATES[state].label;
-        tellPage(boothId, { state }, true); // 1초 뒤 창 닫고 손님 화면 보여 주기
+        tellPage(boothId, value, true); // 1초 뒤 창 닫고 손님 화면 보여 주기
       } catch (e) {
         console.warn(e);
         $("result").className = "result err";
         $("result").textContent = "⚠ " + errorText(e);
       } finally {
         // 3초 동안 연타 막기 (무료 쓰기 한도 보호)
-        setTimeout(() => { all.forEach((b) => (b.disabled = false)); busy = false; }, 3000);
+        setTimeout(() => { btns.forEach((b) => (b.disabled = false)); busy = false; }, 3000);
       }
     });
   });
@@ -269,9 +328,10 @@ async function start() {
     $("noticeResult").className = "result";
     $("noticeResult").textContent = "저장 중…";
     try {
-      await withTimeout(api.save(NOTICE_KEY, { text }));
-      showNotice({ text });
-      tellPage(NOTICE_KEY, { text }, false);
+      const urgent = !!text && $("noticeUrgent").checked;
+      await withTimeout(api.save(NOTICE_KEY, { text, urgent }));
+      showNotice({ text, urgent });
+      tellPage(NOTICE_KEY, { text, urgent }, false);
       $("noticeResult").className = "result ok";
       $("noticeResult").textContent = text ? "공지 올림 ✓" : "공지 내림 ✓";
     } catch (e) {
@@ -283,14 +343,110 @@ async function start() {
     }
   };
   $("noticePost").addEventListener("click", () => {
-    const text = $("noticeInput").value.trim().replace(/\s+/g, " ");
+    const text = $("noticeInput").value.trim().replace(/\s+/g, " ").slice(0, NOTICE_MAX);
     if (text) saveNotice(text);
   });
   $("noticeClear").addEventListener("click", () => saveNotice(""));
 
+  // 부스: 일부 품절 메뉴 (상태 버튼과 같은 연타 막기를 같이 써요)
+  const saveSoldout = async (text) => {
+    if (busy) return say("soldoutResult", "잠깐만요, 2~3초 뒤에 다시 눌러 주세요.");
+    if (!currentState) return say("soldoutResult", "먼저 위의 상태 버튼을 한 번 눌러 주세요.", "err");
+    busy = true;
+    say("soldoutResult", "저장 중…");
+    try {
+      await withTimeout(api.save(boothId, { soldout: text }));
+      $("soldoutInput").value = text;
+      lastSavedAt = Date.now();
+      renderReminder();
+      say("soldoutResult", text ? "품절 표시 ✓ " + text : "품절 지움 ✓", "ok");
+      tellPage(boothId, { soldout: text }, false);
+    } catch (e) {
+      console.warn(e);
+      say("soldoutResult", "⚠ " + errorText(e), "err");
+    } finally {
+      setTimeout(() => { busy = false; }, 3000);
+    }
+  };
+  $("soldoutInput").maxLength = SOLDOUT_MAX;
+  $("soldoutSave").addEventListener("click", () => {
+    const text = $("soldoutInput").value.trim().replace(/\s+/g, " ").slice(0, SOLDOUT_MAX);
+    if (text) saveSoldout(text);
+  });
+  $("soldoutClear").addEventListener("click", () => saveSoldout(""));
+
+  // 행사부: 공연 지연
+  document.querySelectorAll("#delayBtns button").forEach((btn) => btn.addEventListener("click", async () => {
+    if (noticeBusy) return say("delayResult", "잠깐만요, 2~3초 뒤에 다시 눌러 주세요.");
+    noticeBusy = true;
+    const delay = Number(btn.dataset.delay);
+    say("delayResult", "저장 중…");
+    try {
+      await withTimeout(api.save(PERF_KEY, { delay }));
+      all = { ...all, [PERF_KEY]: { delay, updatedAt: Date.now() } };
+      showDelay(all[PERF_KEY]);
+      say("delayResult", delay ? `${delay}분 지연으로 바꿨어요 ✓` : "정시로 바꿨어요 ✓", "ok");
+      tellPage(PERF_KEY, { delay }, false);
+    } catch (e) {
+      console.warn(e);
+      say("delayResult", "⚠ " + errorText(e), "err");
+    } finally {
+      setTimeout(() => { noticeBusy = false; }, 3000);
+    }
+  }));
+
+  // 행사부: 부스 상태 대신 바꾸기
+  $("adminBooths").addEventListener("click", async (ev) => {
+    const set = ev.target.closest("[data-admin-state]");
+    if (set) {
+      if (busy) return say("adminResult", "잠깐만요, 2~3초 뒤에 다시 눌러 주세요.");
+      busy = true;
+      const id = set.dataset.id, state = set.dataset.adminState;
+      const name = (booths.find((b) => b.id === id) || {}).name || id;
+      say("adminResult", "저장 중…");
+      try {
+        const value = state === "closed" ? { state, soldout: "" } : { state };
+        await withTimeout(api.save(id, value));
+        all = { ...all, [id]: { ...all[id], ...value, updatedAt: Date.now() } };
+        adminOpen = null;
+        renderAdmin();
+        say("adminResult", `${name} → ${STATES[state].label} ✓`, "ok");
+        tellPage(id, value, false);
+      } catch (e) {
+        console.warn(e);
+        say("adminResult", "⚠ " + errorText(e), "err");
+      } finally {
+        setTimeout(() => { busy = false; }, 3000);
+      }
+      return;
+    }
+    const head = ev.target.closest(".ab-head");
+    if (head) { adminOpen = adminOpen === head.dataset.id ? null : head.dataset.id; renderAdmin(); }
+  });
+
+  // 손님 화면이 45초마다 새로 읽으면 행사부 목록도 같이 갱신 (추가 읽기 없음)
+  // 부스 폰이 2대 이상이거나 행사부가 대신 바꿨을 때도 내 화면의 "지금 상태"·알림이 맞게
+  addEventListener("status-updated", (ev) => {
+    all = { ...ev.detail };
+    if (boothId === ADMIN_ID) {
+      renderAdmin();
+      showDelay(all[PERF_KEY]);
+      const n = all[NOTICE_KEY];
+      $("noticeNow").textContent = n && n.text ? `지금 공지${n.urgent ? " (긴급)" : ""}: ${n.text}` : "지금 올라간 공지가 없어요";
+    } else if (boothId) {
+      const s = all[boothId];
+      if (s && STATES[s.state] && s.updatedAt > lastSavedAt) {
+        lastSavedAt = s.updatedAt;
+        markCurrent(s.state);
+        if (document.activeElement !== $("soldoutInput")) $("soldoutInput").value = s.soldout || "";
+        renderReminder();
+      }
+    }
+  });
+
   document.querySelectorAll(".logout").forEach((b) => b.addEventListener("click", () => api.logout()));
 
-  setInterval(renderReminder, 30000); // "N분 전" 갱신 (읽기 없음)
+  setInterval(() => { renderReminder(); renderAdmin(); }, 30000); // "N분 전" 갱신 (읽기 없음)
   api.restore();
 }
 

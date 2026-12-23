@@ -31,3 +31,10 @@ export const STATES = {
 };
 
 export const CATEGORIES = { food: "먹거리", experience: "체험", game: "게임" };
+
+// 축제 날 부스 운영 시간 → 그날 시작 전·끝난 뒤에 손님 화면 맨 위에 안내가 떠요
+export const FESTIVAL = { date: "2026-12-29", open: "10:00", close: "12:20" };
+
+// 글자 수 제한 (firestore.rules와 같게)
+export const NOTICE_MAX = 60;
+export const SOLDOUT_MAX = 30;

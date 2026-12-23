@@ -587,7 +587,7 @@ main { padding: 14px 16px 0; max-width: 640px; margin: 0 auto; }
   margin: 12px 16px 0;
   padding: 12px 14px;
   border-radius: 14px;
-  background: var(--red);
+  background: var(--hero-2);
   color: #fff;
   display: grid;
   gap: 2px;
@@ -710,3 +710,39 @@ body.sheet-open { overflow: hidden; }
 }
 .staff-fab.late { background: var(--red); }
 body.has-fab .foot { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
+
+/* ---------- 긴급 공지 · 운영 시간 · 공연 지연 · 일부 품절 ---------- */
+.notice-bar.urgent { background: var(--red); padding: 14px 16px; }
+.notice-bar.urgent b { font-size: 18px; }
+.notice.hours { background: var(--card); color: var(--text); box-shadow: var(--shadow); }
+@media (min-width: 672px) { .notice.hours { max-width: 608px; margin-inline: auto; } }
+.perf-delay { margin: -2px 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--some-bg); color: var(--some-fg); font-size: 14px; font-weight: 700; }
+.soldout { display: block; margin-top: 4px; font-size: 13.5px; font-weight: 700; color: var(--busy-fg); }
+
+/* ---------- 운영자: 일부 품절 · 행사부 관리 ---------- */
+.soldout-box { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+.soldout-box .sub { font-size: 12.5px; font-weight: 500; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.two .primary, .two .secondary { width: 100%; }
+.result.small { font-size: 15px; min-height: 1.4em; }
+.result.small.ok, .result.small.err { padding: 10px; }
+.admin-h { margin-top: 10px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 17px; font-weight: 800; }
+.check { display: flex !important; align-items: center; gap: 8px; font-size: 15px !important; color: var(--text) !important; }
+.check input { width: 20px; height: 20px; accent-color: var(--red); }
+.chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.chips button { border: 1.5px solid var(--line); background: var(--bg); color: var(--text); border-radius: 12px; padding: 12px 6px; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.chips button.on { border-color: var(--hero-2); background: var(--hero-2); color: #fff; }
+.admin-booths { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.admin-booths li { border-radius: 12px; background: var(--bg); }
+.admin-booths li.old { background: var(--some-bg); }
+.admin-booths .ab-sum { background: none; font-size: 14px; font-weight: 700; padding: 2px 2px 4px; }
+.ab-head { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; border: 0; background: none; color: var(--text); font: inherit; text-align: left; padding: 10px 12px; cursor: pointer; }
+.ab-name { font-weight: 700; font-size: 15px; min-width: 0; overflow-wrap: anywhere; }
+.ab-st { font-size: 12.5px; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: var(--c-bg, var(--card)); color: var(--c-fg, var(--sub)); }
+.ab-head small { grid-column: 1 / -1; font-size: 12px; color: var(--sub); }
+.ab-btns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 0 10px 10px; }
+.ab-btns button { border: 1.5px solid var(--c); background: var(--card); color: var(--c-fg); border-radius: 10px; padding: 10px 2px; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+.ab-btns button.on { background: var(--c); color: #fff; }
+
+.booth-head + .admin-h { margin-top: 0; padding-top: 0; border-top: 0; }
+.staff-loading { margin: 0; padding: 28px 12px; text-align: center; color: var(--sub); font-weight: 700; }
