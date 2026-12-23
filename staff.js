@@ -2,7 +2,7 @@
 // - 손님 화면(app.js)이 "운영자" 버튼을 눌렀을 때만 이 파일을 불러와요
 // - 부스 계정(artlab)    → 내 부스 상태 버튼 4개
 // - 행사부 계정(admin)   → 손님 화면 맨 위에 뜨는 공지 한 줄 쓰기
-import { firebaseConfig, TEST_MODE, STATES, STALE_MS, NOTICE_MAX, SOLDOUT_MAX } from "./config.js?v=4";
+import { firebaseConfig, TEST_MODE, STATES, STALE_MS, NOTICE_MAX, SOLDOUT_MAX } from "./config.js?v=5";
 
 const EMAIL_DOMAIN = "@festival.local";      // 계정 이메일: artlab@festival.local
 const ADMIN_ID = "admin";                    // 행사부 계정: admin@festival.local

@@ -1,7 +1,7 @@
 // 고객용 화면 (index.html)
 import {
   firebaseConfig, TEST_MODE, REFRESH_MS, COOLDOWN_MS, IDLE_STOP_MS, STALE_MS, STATES, CATEGORIES, FESTIVAL
-} from "./config.js?v=4";
+} from "./config.js?v=5";
 
 const CACHE_KEY = "festival-status-v1";
 const CACHE_MAX_MS = 12 * 60 * 60 * 1000; // 12시간 넘은 저장 데이터는 버려요 (테스트 날 데이터가 축제 날 보이지 않게)
@@ -25,6 +25,10 @@ let paused = false;
 let loading = false;
 let lastListHTML = "";    // 마지막으로 그린 목록 (같으면 다시 안 그림 → 깜빡임·터치 놓침 방지)
 let lastMapHTML = "";
+// ⭐ 관심 부스 (이 폰에만 저장, 서버에는 안 보내요)
+const FAV_KEY = "festival-fav";
+let favs = new Set();
+try { favs = new Set(JSON.parse(localStorage.getItem(FAV_KEY)) || []); } catch {}
 
 // ---------- 데이터 읽기 ----------
 async function loadJSON(path) {
@@ -188,6 +192,7 @@ function stateOf(b) {
 function renderList() {
   let shown = booths.filter(matches);
   if (sortFree) shown = shown.map((b, i) => [b, i]).sort((x, y) => rank(x[0]) - rank(y[0]) || x[1] - y[1]).map((x) => x[0]);
+  if (favs.size) shown = [...shown.filter((b) => favs.has(b.id)), ...shown.filter((b) => !favs.has(b.id))]; // 관심 부스는 맨 위
   $("empty").hidden = view !== "list" || shown.length > 0;
   $("empty").textContent = query ? `“${query}” 검색 결과가 없어요.` : "해당 분류의 부스가 없어요.";
   const html = shown.map((b) => {
@@ -199,8 +204,10 @@ function renderList() {
       : stale ? "정보 오래됨 · " + ago(s.updatedAt)
       : ago(s.updatedAt) + " 업데이트";
     const open = openIds.has(b.id);
+    const fav = favs.has(b.id);
     const hasMore = b.intro || b.photo || b.price || b.hint || roomInfo[roomsOf(b)[0]];
-    return `<li class="card ${cls}${stale ? " stale" : ""}${open ? " open" : ""}">
+    return `<li class="card ${cls}${stale ? " stale" : ""}${open ? " open" : ""}${fav ? " fav-on" : ""}">
+      <div class="card-top">
       <button type="button" class="card-head" data-id="${esc(b.id)}" aria-expanded="${open}"${hasMore ? "" : " disabled"}>
         <span class="card-main">
           <span class="name">${esc(b.name)}</span>
@@ -214,6 +221,8 @@ function renderList() {
           ${hasMore ? `<span class="more">${open ? "접기" : "자세히"}<i aria-hidden="true">⌄</i></span>` : ""}
         </span>
       </button>
+      <button type="button" class="fav" data-fav="${esc(b.id)}" aria-pressed="${fav}" aria-label="${esc(b.name)} 관심 부스${fav ? " 해제" : "로 표시"}">${fav ? "★" : "☆"}</button>
+      </div>
       ${open ? detailHTML(b) : ""}
     </li>`;
   }).join("");
@@ -496,8 +505,29 @@ async function start() {
     }
   });
   $("refreshBtn").addEventListener("click", () => { touched(); refresh(); });
+  // 🔗 친구에게 보내기 (폰 공유 창 → 안 되면 주소 복사)
+  $("shareBtn").addEventListener("click", async () => {
+    const url = document.querySelector('meta[property="og:url"]').content;
+    const msg = $("shareMsg");
+    try {
+      if (navigator.share) { await navigator.share({ title: "한어울림제 부스 현황", text: "어느 부스가 한산한지 바로 확인해 봐!", url }); return; }
+      await navigator.clipboard.writeText(url);
+      msg.textContent = "주소를 복사했어요. 카톡 채팅창에 붙여넣기 하세요.";
+    } catch (e) {
+      if (e && e.name === "AbortError") return; // 공유 창을 그냥 닫음
+      msg.textContent = "이 주소를 보내 주세요: " + url;
+    }
+  });
   // 카드를 누르면 펼치기/접기 (새로고침돼도 펼친 상태 유지)
   $("boothList").addEventListener("click", (ev) => {
+    const favBtn = ev.target.closest(".fav");
+    if (favBtn) {
+      const id = favBtn.dataset.fav;
+      favs.has(id) ? favs.delete(id) : favs.add(id);
+      try { localStorage.setItem(FAV_KEY, JSON.stringify([...favs])); } catch {}
+      renderList();
+      return;
+    }
     const goMap = ev.target.closest(".go-map");
     if (goMap) {
       selectedRoom = goMap.dataset.room;
@@ -551,7 +581,7 @@ async function start() {
 // ---------- 운영자 창 ----------
 // 손님은 이 창을 안 열면 로그인 프로그램(Firebase SDK)을 내려받지 않아요 → 손님 화면은 가볍게
 let staffLoading = null;
-const loadStaff = () => (staffLoading = staffLoading || import("./staff.js?v=4"));
+const loadStaff = () => (staffLoading = staffLoading || import("./staff.js?v=5"));
 
 function setupStaff() {
   const sheet = $("staffSheet");
