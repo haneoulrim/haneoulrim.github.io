@@ -755,3 +755,22 @@ body.has-fab .foot { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
 /* 🔗 공유 */
 .share { display: block; margin: 0 auto 6px; border: 1.5px solid var(--hero-2); background: var(--card); color: var(--hero-2); font: inherit; font-size: 15px; font-weight: 800; padding: 11px 18px; border-radius: 999px; cursor: pointer; }
 .share-msg { min-height: 1.2em; margin: 0 auto 12px; max-width: 320px; font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
+/* ✨ 방금 바뀐 부스 반짝 */
+.card.flash { animation: flash 1s ease-out 2; }
+@keyframes flash { 0% { box-shadow: 0 0 0 4px var(--gold); } 100% { box-shadow: var(--shadow); } }
+@media (prefers-reduced-motion: reduce) { .card.flash { animation: none; outline: 3px solid var(--gold); } }
+/* 👍 지금 가기 좋은 곳 */
+.picks { margin-bottom: 10px; padding: 12px 14px; border-radius: var(--radius); background: var(--free-bg); }
+.picks-title { margin: 0 0 8px; font-size: 14px; font-weight: 800; color: var(--free-fg); }
+.picks-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.picks-list .pick { border: 1.5px solid var(--free); background: var(--card); color: var(--text); font: inherit; font-size: 14px; font-weight: 700; padding: 7px 12px; border-radius: 999px; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* ✅ 다녀온 부스 도장 */
+.stamp-bar { margin: 0 0 10px; font-size: 14px; color: var(--sub); text-align: right; }
+.stamp-bar b { color: var(--text); }
+.meta .been { font-size: 14px; }
+.stamp { display: block; width: 100%; margin-top: 10px; border: 1.5px dashed var(--line); background: var(--bg); color: var(--text); font: inherit; font-size: 15px; font-weight: 800; padding: 12px; border-radius: 12px; cursor: pointer; }
+.stamp.on { border-style: solid; border-color: var(--free); background: var(--free-bg); color: var(--free-fg); }
+/* 🔔 알림 */
+.toast { position: fixed; z-index: 30; left: 50%; top: calc(10px + env(safe-area-inset-top)); transform: translateX(-50%); width: min(92vw, 440px); display: flex; align-items: center; gap: 10px; padding: 12px 12px 12px 16px; border-radius: 14px; background: var(--hero-2); color: #fff; box-shadow: 0 8px 24px rgba(0,0,0,.25); font-size: 15px; line-height: 1.4; animation: sheet-up .2s ease-out; }
+.toast span { flex: 1; min-width: 0; word-break: keep-all; }
+.toast .toast-go { flex: none; border: 0; background: #fff; color: var(--hero-2); font: inherit; font-size: 14px; font-weight: 800; padding: 8px 12px; border-radius: 999px; cursor: pointer; }

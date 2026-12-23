@@ -1,7 +1,7 @@
 // 고객용 화면 (index.html)
 import {
   firebaseConfig, TEST_MODE, REFRESH_MS, COOLDOWN_MS, IDLE_STOP_MS, STALE_MS, STATES, CATEGORIES, FESTIVAL
-} from "./config.js?v=5";
+} from "./config.js?v=6";
 
 const CACHE_KEY = "festival-status-v1";
 const CACHE_MAX_MS = 12 * 60 * 60 * 1000; // 12시간 넘은 저장 데이터는 버려요 (테스트 날 데이터가 축제 날 보이지 않게)
@@ -27,8 +27,15 @@ let lastListHTML = "";    // 마지막으로 그린 목록 (같으면 다시 안
 let lastMapHTML = "";
 // ⭐ 관심 부스 (이 폰에만 저장, 서버에는 안 보내요)
 const FAV_KEY = "festival-fav";
-let favs = new Set();
-try { favs = new Set(JSON.parse(localStorage.getItem(FAV_KEY)) || []); } catch {}
+const VISIT_KEY = "festival-visited"; // ✅ 다녀온 부스 도장 (이 폰에만 저장)
+function loadSet(key) { try { return new Set(JSON.parse(localStorage.getItem(key)) || []); } catch { return new Set(); } }
+function saveSet(key, set) { try { localStorage.setItem(key, JSON.stringify([...set])); } catch {} }
+const favs = loadSet(FAV_KEY);
+const visited = loadSet(VISIT_KEY);
+let flashIds = new Set();  // ✨ 방금 상태가 바뀐 부스 (2초 반짝)
+let flashTimer = null;
+let hadLive = false;       // 이번에 연 뒤로 한 번이라도 서버에서 받아 왔는지 (처음 열 때는 반짝·알림 안 함)
+let lastPicksHTML = "";
 
 // ---------- 데이터 읽기 ----------
 async function loadJSON(path) {
@@ -108,7 +115,10 @@ async function refresh() {
   loading = true;
   lastFetchAt = Date.now();
   try {
+    const prev = status;
     status = await fetchStatus();
+    if (hadLive) findChanges(prev, status);
+    hadLive = true;
     savedAt = Date.now();
     online = true;
     try { localStorage.setItem(CACHE_KEY, JSON.stringify({ status, savedAt })); } catch {}
@@ -121,6 +131,41 @@ async function refresh() {
     render();
     dispatchEvent(new CustomEvent("status-updated", { detail: status })); // 행사부 화면도 같이 갱신
   }
+}
+
+// 지난번과 비교해서 상태가 바뀐 부스 → 반짝, 관심 부스가 "여유"가 되면 알림
+function findChanges(prev, next) {
+  const changed = booths.filter((b) => {
+    const a = prev[b.id], n = next[b.id];
+    return n && STATES[n.state] && (!a || a.state !== n.state);
+  });
+  if (!changed.length) return;
+  changed.forEach((b) => flashIds.add(b.id));
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => { flashIds.clear(); renderList(); }, 2500);
+  const nowFree = changed.filter((b) => favs.has(b.id) && next[b.id].state === "free");
+  if (nowFree.length) showToast(nowFree);
+}
+
+// 🔔 화면 위에 잠깐 뜨는 알림 (8초 뒤 사라짐)
+let toastTimer = null;
+function showToast(list) {
+  const b = list[0];
+  $("toast").innerHTML = `<span>⭐ <b>${esc(b.name)}</b>${list.length > 1 ? ` 외 ${list.length - 1}곳` : ""} → 여유로 바뀌었어요!</span>` +
+    `<button type="button" class="toast-go" data-id="${esc(b.id)}">보기</button>`;
+  $("toast").hidden = false;
+  try { navigator.vibrate && navigator.vibrate(200); } catch {}
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => ($("toast").hidden = true), 8000);
+}
+
+// 부스 카드로 이동해서 펼치기 (배치도·추천·알림에서 같이 씀)
+function goToBooth(id) {
+  openIds.add(id);
+  if (filter !== "all") document.querySelector('.filters [data-cat="all"]').click();
+  if (query) { $("search").value = ""; query = ""; }
+  setView("list");
+  scrollToEl(`.card-head[data-id="${CSS.escape(id)}"]`);
 }
 
 function loadCache() {
@@ -205,10 +250,10 @@ function renderList() {
       : ago(s.updatedAt) + " 업데이트";
     const open = openIds.has(b.id);
     const fav = favs.has(b.id);
-    const hasMore = b.intro || b.photo || b.price || b.hint || roomInfo[roomsOf(b)[0]];
-    return `<li class="card ${cls}${stale ? " stale" : ""}${open ? " open" : ""}${fav ? " fav-on" : ""}">
+    const been = visited.has(b.id);
+    return `<li class="card ${cls}${stale ? " stale" : ""}${open ? " open" : ""}${fav ? " fav-on" : ""}${flashIds.has(b.id) ? " flash" : ""}">
       <div class="card-top">
-      <button type="button" class="card-head" data-id="${esc(b.id)}" aria-expanded="${open}"${hasMore ? "" : " disabled"}>
+      <button type="button" class="card-head" data-id="${esc(b.id)}" aria-expanded="${open}">
         <span class="card-main">
           <span class="name">${esc(b.name)}</span>
           <span class="loc"><span aria-hidden="true">📍</span> ${esc(locText(b))}</span>
@@ -218,7 +263,8 @@ function renderList() {
         <span class="meta">
           <span class="cat">${esc(CATEGORIES[b.category] || "")}</span>
           <span class="time">${stale ? "⚠ " : ""}${time}</span>
-          ${hasMore ? `<span class="more">${open ? "접기" : "자세히"}<i aria-hidden="true">⌄</i></span>` : ""}
+          ${been ? '<span class="been" title="다녀온 부스">✅</span>' : ""}
+          <span class="more">${open ? "접기" : "자세히"}<i aria-hidden="true">⌄</i></span>
         </span>
       </button>
       <button type="button" class="fav" data-fav="${esc(b.id)}" aria-pressed="${fav}" aria-label="${esc(b.name)} 관심 부스${fav ? " 해제" : "로 표시"}">${fav ? "★" : "☆"}</button>
@@ -239,6 +285,31 @@ function renderList() {
   }
   renderCounts();
   renderNotice();
+  renderPicks();
+  renderStamps();
+}
+
+// 👍 지금 가기 좋은 곳: "여유"인 부스 최대 3곳 (관심 부스 → 안 가 본 곳 → 최근에 확인된 곳 순)
+function renderPicks() {
+  const list = query || view !== "list" ? [] : booths
+    .filter((b) => (filter === "all" || b.category === filter))
+    .filter((b) => { const s = stateOf(b); return s && s.state === "free" && !isStale(s); })
+    .sort((x, y) => (favs.has(y.id) - favs.has(x.id)) || (visited.has(x.id) - visited.has(y.id)) ||
+      (status[y.id].updatedAt - status[x.id].updatedAt))
+    .slice(0, 3);
+  const html = list.length ? `<p class="picks-title">👍 지금 바로 갈 수 있어요</p><div class="picks-list">${list.map((b) =>
+    `<button type="button" class="pick" data-id="${esc(b.id)}">${favs.has(b.id) ? "⭐ " : ""}${esc(b.name)}</button>`).join("")}</div>` : "";
+  $("picks").hidden = !html;
+  if (html !== lastPicksHTML) { $("picks").innerHTML = html; lastPicksHTML = html; }
+}
+
+// ✅ 도장 개수
+function renderStamps() {
+  const n = booths.filter((b) => visited.has(b.id)).length;
+  $("stampBar").hidden = view !== "list" || !n;
+  $("stampBar").innerHTML = n >= booths.length && booths.length
+    ? `🎉 <b>모든 부스</b>를 다녀왔어요! (${n}곳)`
+    : `✅ 다녀온 부스 <b>${n}</b> / ${booths.length}곳`;
 }
 
 // 행사부 공지 (상태 문서 안의 _notice 칸 → 추가 읽기 없음)
@@ -282,6 +353,7 @@ function detailHTML(b) {
       <div><dt>📍 위치</dt><dd>${esc(locText(b))}${b.hint ? `<small>${esc(b.hint)}</small>` : ""}</dd></div>
     </dl>
     ${roomInfo[roomsOf(b)[0]] ? `<button type="button" class="go-map" data-room="${esc(roomsOf(b)[0])}">🗺 배치도에서 위치 보기</button>` : ""}
+    <button type="button" class="stamp${visited.has(b.id) ? " on" : ""}" data-stamp="${esc(b.id)}" aria-pressed="${visited.has(b.id)}">${visited.has(b.id) ? "✅ 도장 찍음 · 다시 누르면 취소" : "🎫 다녀왔어요 · 도장 찍기"}</button>
   </div>`;
 }
 
@@ -496,13 +568,14 @@ async function start() {
       return;
     }
     const go = ev.target.closest(".go-booth");
-    if (go) {
-      openIds.add(go.dataset.id);
-      if (filter !== "all") document.querySelector('.filters [data-cat="all"]').click();
-      if (query) { $("search").value = ""; query = ""; }
-      setView("list");
-      scrollToEl(`.card-head[data-id="${CSS.escape(go.dataset.id)}"]`);
-    }
+    if (go) goToBooth(go.dataset.id);
+  });
+  // 추천 · 알림에서 부스 누르기
+  $("picks").addEventListener("click", (ev) => { const go = ev.target.closest(".pick"); if (go) goToBooth(go.dataset.id); });
+  $("toast").addEventListener("click", (ev) => {
+    const go = ev.target.closest(".toast-go");
+    $("toast").hidden = true;
+    if (go) goToBooth(go.dataset.id);
   });
   $("refreshBtn").addEventListener("click", () => { touched(); refresh(); });
   // 🔗 친구에게 보내기 (폰 공유 창 → 안 되면 주소 복사)
@@ -524,7 +597,15 @@ async function start() {
     if (favBtn) {
       const id = favBtn.dataset.fav;
       favs.has(id) ? favs.delete(id) : favs.add(id);
-      try { localStorage.setItem(FAV_KEY, JSON.stringify([...favs])); } catch {}
+      saveSet(FAV_KEY, favs);
+      renderList();
+      return;
+    }
+    const stamp = ev.target.closest(".stamp");
+    if (stamp) {
+      const id = stamp.dataset.stamp;
+      visited.has(id) ? visited.delete(id) : visited.add(id);
+      saveSet(VISIT_KEY, visited);
       renderList();
       return;
     }
@@ -536,7 +617,7 @@ async function start() {
       return;
     }
     const head = ev.target.closest(".card-head");
-    if (!head || head.disabled) return;
+    if (!head) return;
     const id = head.dataset.id;
     openIds.has(id) ? openIds.delete(id) : openIds.add(id);
     renderList();
@@ -581,7 +662,7 @@ async function start() {
 // ---------- 운영자 창 ----------
 // 손님은 이 창을 안 열면 로그인 프로그램(Firebase SDK)을 내려받지 않아요 → 손님 화면은 가볍게
 let staffLoading = null;
-const loadStaff = () => (staffLoading = staffLoading || import("./staff.js?v=5"));
+const loadStaff = () => (staffLoading = staffLoading || import("./staff.js?v=6"));
 
 function setupStaff() {
   const sheet = $("staffSheet");
