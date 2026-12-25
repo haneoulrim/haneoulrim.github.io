@@ -1,10 +1,10 @@
 // 고객용 화면 (index.html)
 import {
   firebaseConfig, TEST_MODE, REFRESH_MS, COOLDOWN_MS, IDLE_STOP_MS, STALE_MS, STATES, CATEGORIES, FESTIVAL
-} from "./config.js?v=6";
+} from "./config.js?v=7";
 
 const CACHE_KEY = "festival-status-v1";
-const CACHE_MAX_MS = 12 * 60 * 60 * 1000; // 12시간 넘은 저장 데이터는 버려요 (테스트 날 데이터가 축제 날 보이지 않게)
+const CACHE_MAX_MS = 3 * 60 * 60 * 1000; // 3시간 넘은 저장 데이터는 버려요 (전날 테스트 데이터가 축제 날 보이지 않게)
 const $ = (id) => document.getElementById(id);
 
 let booths = [];          // booths.json (안 바뀌는 정보)
@@ -36,6 +36,9 @@ let flashIds = new Set();  // ✨ 방금 상태가 바뀐 부스 (2초 반짝)
 let flashTimer = null;
 let hadLive = false;       // 이번에 연 뒤로 한 번이라도 서버에서 받아 왔는지 (처음 열 때는 반짝·알림 안 함)
 let lastPicksHTML = "";
+const localWrites = {};   // 이 폰에서 방금 저장한 칸 { 칸이름: {value, at} } (읽는 도중에 저장하면 옛 값으로 되돌아가지 않게)
+let crowded = false;      // 서버가 "요청이 너무 많다"고 답함 (무료 한도) → 천천히 다시 시도
+const CROWDED_MS = 3 * 60 * 1000;
 
 // ---------- 데이터 읽기 ----------
 async function loadJSON(path) {
@@ -65,6 +68,7 @@ async function fetchFirestore() {
   try {
     const res = await fetch(url, { signal: ctrl.signal, cache: "no-store" });
     if (res.status === 404) return {}; // 아직 아무 부스도 입력 안 함
+    if (res.status === 429) throw Object.assign(new Error("Firestore 한도 초과"), { crowded: true });
     if (!res.ok) throw new Error("Firestore 응답 오류 " + res.status);
     const doc = await res.json();
     const out = {};
@@ -113,18 +117,26 @@ function fakeStatus() {
 async function refresh() {
   if (loading) return;
   loading = true;
-  lastFetchAt = Date.now();
+  const startedAt = lastFetchAt = Date.now();
   try {
     const prev = status;
-    status = await fetchStatus();
+    const next = await fetchStatus();
+    // 읽는 도중에 이 폰에서 저장한 칸은 방금 저장한 값을 그대로 둬요 (서버 답이 저장보다 먼저 출발했을 수 있어요)
+    for (const [key, w] of Object.entries(localWrites)) {
+      if (w.at >= startedAt) next[key] = { ...next[key], ...w.value };
+      else delete localWrites[key];
+    }
+    status = next;
     if (hadLive) findChanges(prev, status);
     hadLive = true;
     savedAt = Date.now();
     online = true;
+    crowded = false;
     try { localStorage.setItem(CACHE_KEY, JSON.stringify({ status, savedAt })); } catch {}
   } catch (e) {
     console.warn(e);
     online = false;
+    crowded = !!(e && e.crowded);
     if (!savedAt) loadCache(); // 처음부터 실패하면 지난번 데이터라도 보여주기
   } finally {
     loading = false;
@@ -467,8 +479,14 @@ function renderCounts() {
 function renderBar() {
   const net = $("netStatus");
   if (!savedAt && online) net.textContent = "불러오는 중…";
+  else if (crowded) net.textContent = "지금 접속이 너무 많아요 · " + (savedAt ? `${hhmm(savedAt)} 정보예요 · ` : "") + "잠시 뒤 자동으로 다시 시도해요";
   else if (!online) net.textContent = (savedAt ? `연결 확인 중 · ${hhmm(savedAt)} 정보예요` : "연결 확인 중") + " · 와이파이가 느리면 데이터로 접속해 보세요";
-  else net.textContent = `${hhmm(savedAt)} 기준 · 자동으로 새로고침돼요`;
+  else {
+    // 자동 새로고침이 잘 되고 있는지 눈으로 보이게 (5초 단위로만 바꿔서 글자가 덜 깜빡이게)
+    const sec = Math.floor((Date.now() - savedAt) / 5000) * 5;
+    const when = sec < 5 ? "방금 확인" : sec < 90 ? `${sec}초 전 확인` : `${hhmm(savedAt)} 기준`;
+    net.textContent = paused ? `${hhmm(savedAt)} 기준 · 자동 새로고침 멈춤` : `${when} · 자동으로 새로고침돼요`;
+  }
   net.classList.toggle("warn", !online);
 
   const left = COOLDOWN_MS - (Date.now() - lastFetchAt);
@@ -493,6 +511,8 @@ async function renderPerformances() {
     try { perfList = await perfLoading; } catch (e) { console.warn(e); perfLoading = null; }
   }
   const list = perfList || [];
+  // performances.json이 빈 목록([])이면 "오후 공연" 칸을 통째로 숨겨요
+  document.querySelector(".perf").hidden = Array.isArray(perfList) && !perfList.length;
   const { isDay, nowMin } = festNow(); // 축제 날에만 "지금 공연 중 / 다음 순서"를 표시해요
   // 행사부가 "N분 지연"을 넣으면 모든 시간을 N분씩 뒤로 미뤄서 보여줘요
   const delay = (status._perf && status._perf.delay) || 0;
@@ -523,8 +543,10 @@ function hm(min) { return `${String(Math.floor(min / 60) % 24).padStart(2, "0")}
 function tick() {
   renderBar(); // 쿨다운 숫자 갱신
   if (document.visibilityState !== "visible" || paused || loading) return;
-  if (Date.now() - lastTouch > IDLE_STOP_MS) { paused = true; renderBar(); return; }
-  if (Date.now() - lastFetchAt >= REFRESH_MS) refresh();
+  // 행사부 폰은 안 만져도 계속 새로고침 (부스 상태 목록을 켜 두고 지켜봐야 하니까요. 폰 1대라 읽기 부담 없음)
+  const isAdmin = document.body.classList.contains("is-admin");
+  if (!isAdmin && Date.now() - lastTouch > IDLE_STOP_MS) { paused = true; renderBar(); return; }
+  if (Date.now() - lastFetchAt >= (crowded ? CROWDED_MS : REFRESH_MS)) refresh();
 }
 
 function touched() {
@@ -662,7 +684,7 @@ async function start() {
 // ---------- 운영자 창 ----------
 // 손님은 이 창을 안 열면 로그인 프로그램(Firebase SDK)을 내려받지 않아요 → 손님 화면은 가볍게
 let staffLoading = null;
-const loadStaff = () => (staffLoading = staffLoading || import("./staff.js?v=6"));
+const loadStaff = () => (staffLoading = staffLoading || import("./staff.js?v=7"));
 
 function setupStaff() {
   const sheet = $("staffSheet");
@@ -687,6 +709,7 @@ function setupStaff() {
   // 운영자가 저장하면 내 화면에도 바로 반영
   addEventListener("staff-saved", (ev) => {
     const { key, value, close: shouldClose } = ev.detail;
+    localWrites[key] = { value: { ...(localWrites[key] && localWrites[key].value), ...value }, at: Date.now() };
     status = { ...status, [key]: { ...status[key], ...value } };
     try { localStorage.setItem(CACHE_KEY, JSON.stringify({ status, savedAt })); } catch {}
     render();

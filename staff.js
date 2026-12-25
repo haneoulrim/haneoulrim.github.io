@@ -2,7 +2,7 @@
 // - 손님 화면(app.js)이 "운영자" 버튼을 눌렀을 때만 이 파일을 불러와요
 // - 부스 계정(artlab)    → 내 부스 상태 버튼 4개
 // - 행사부 계정(admin)   → 손님 화면 맨 위에 뜨는 공지 한 줄 쓰기
-import { firebaseConfig, TEST_MODE, STATES, STALE_MS, NOTICE_MAX, SOLDOUT_MAX } from "./config.js?v=6";
+import { firebaseConfig, TEST_MODE, STATES, STALE_MS, NOTICE_MAX, SOLDOUT_MAX } from "./config.js?v=7";
 
 const EMAIL_DOMAIN = "@festival.local";      // 계정 이메일: artlab@festival.local
 const ADMIN_ID = "admin";                    // 행사부 계정: admin@festival.local
@@ -78,6 +78,7 @@ function renderReminder() {
   const box = $("reminder");
   const fab = $("staffFab");
   document.body.classList.toggle("has-fab", !!boothId);
+  document.body.classList.toggle("is-admin", boothId === ADMIN_ID); // 행사부 폰은 손님 화면이 쉬지 않고 새로고침해요
   if (fab) fab.hidden = !boothId;
   if (!boothId || boothId === ADMIN_ID) {
     box.hidden = true;
@@ -270,7 +271,14 @@ async function start() {
   let api = testApi;
   if (!TEST_MODE) {
     try { fb = await loadFirebase(); api = realApi; }
-    catch (e) { console.warn(e); return showLogin("Firebase를 불러오지 못했어요. 인터넷 연결을 확인해 주세요."); }
+    catch (e) {
+      console.warn(e);
+      // 로그인 버튼을 누르면 페이지를 다시 열어서 한 번 더 시도해요 (#staff → 운영자 창이 바로 열림)
+      $("loginView").addEventListener("submit", (ev) => { ev.preventDefault(); location.hash = "#staff"; location.reload(); });
+      $("loginBtn").textContent = "다시 시도";
+      $("email").required = $("password").required = false;
+      return showLogin("로그인 프로그램을 불러오지 못했어요. 와이파이를 확인하고(안 되면 데이터로) 아래 버튼을 눌러 주세요.");
+    }
   }
 
   $("loginView").addEventListener("submit", async (ev) => {
