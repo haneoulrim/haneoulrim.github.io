@@ -1,7 +1,7 @@
 // 고객용 화면 (index.html)
 import {
   firebaseConfig, TEST_MODE, REFRESH_MS, COOLDOWN_MS, IDLE_STOP_MS, STALE_MS, STATES, CATEGORIES, FESTIVAL
-} from "./config.js?v=7";
+} from "./config.js?v=8";
 
 const CACHE_KEY = "festival-status-v1";
 const CACHE_MAX_MS = 3 * 60 * 60 * 1000; // 3시간 넘은 저장 데이터는 버려요 (전날 테스트 데이터가 축제 날 보이지 않게)
@@ -485,7 +485,7 @@ function renderBar() {
     // 자동 새로고침이 잘 되고 있는지 눈으로 보이게 (5초 단위로만 바꿔서 글자가 덜 깜빡이게)
     const sec = Math.floor((Date.now() - savedAt) / 5000) * 5;
     const when = sec < 5 ? "방금 확인" : sec < 90 ? `${sec}초 전 확인` : `${hhmm(savedAt)} 기준`;
-    net.textContent = paused ? `${hhmm(savedAt)} 기준 · 자동 새로고침 멈춤` : `${when} · 자동으로 새로고침돼요`;
+    net.textContent = paused ? `${hhmm(savedAt)} 기준 · 자동 새로고침 멈춤` : `${when} · ${Math.round(REFRESH_MS / 1000)}초마다 자동 확인`;
   }
   net.classList.toggle("warn", !online);
 
@@ -539,7 +539,7 @@ function toMin(t) { const [h, m] = String(t).split(":").map(Number); return h * 
 function hm(min) { return `${String(Math.floor(min / 60) % 24).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`; }
 
 // ---------- 자동 새로고침 ----------
-// 화면이 보이는 동안에만 45초마다 읽기. 10분간 안 건드리면 멈춤 (무료 한도 절약)
+// 화면이 보이는 동안에만 30초(REFRESH_MS)마다 읽기. 10분간 안 건드리면 멈춤 (무료 한도 절약)
 function tick() {
   renderBar(); // 쿨다운 숫자 갱신
   if (document.visibilityState !== "visible" || paused || loading) return;
@@ -650,7 +650,11 @@ async function start() {
   }, true);
   ["pointerdown", "keydown", "scroll"].forEach((ev) => addEventListener(ev, touched, { passive: true }));
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") touched(), tick();
+    if (document.visibilityState !== "visible") return;
+    touched();
+    // 다른 앱·탭에서 돌아오면, 마지막 읽기에서 10초가 지났을 때 바로 확인 (한도 초과 중이면 3분 간격 그대로)
+    if (!crowded && !loading && Date.now() - lastFetchAt >= COOLDOWN_MS) refresh();
+    else tick();
   });
 
   try {
@@ -684,7 +688,7 @@ async function start() {
 // ---------- 운영자 창 ----------
 // 손님은 이 창을 안 열면 로그인 프로그램(Firebase SDK)을 내려받지 않아요 → 손님 화면은 가볍게
 let staffLoading = null;
-const loadStaff = () => (staffLoading = staffLoading || import("./staff.js?v=7"));
+const loadStaff = () => (staffLoading = staffLoading || import("./staff.js?v=8"));
 
 function setupStaff() {
   const sheet = $("staffSheet");
