@@ -10,6 +10,7 @@
 
   --hero-1: #0d3b2e;   /* 짙은 초록 */
   --hero-2: #17604a;
+  --link: #17604a;     /* 초록 글자 (다크 모드에서는 밝게) */
   --gold: #f0c35a;
   --red: #d8433a;
 
@@ -33,6 +34,7 @@
     --shadow: 0 1px 2px rgba(0, 0, 0, .4);
     --hero-1: #0a2b22;
     --hero-2: #12483a;
+    --link: #7fd3ae;
     --free-bg: #173a27;   --free-fg: #7ddaa0;
     --some-bg: #3a3011;   --some-fg: #f5cf5e;
     --busy-bg: #42201d;   --busy-fg: #ff9a90;
@@ -255,7 +257,7 @@ main { padding: 14px 16px 0; max-width: 640px; margin: 0 auto; }
   font-size: 13px;
   color: var(--sub);
 }
-.meta .more { margin-left: auto; font-weight: 700; color: var(--hero-2); display: inline-flex; align-items: center; gap: 2px; }
+.meta .more { margin-left: auto; font-weight: 700; color: var(--link); display: inline-flex; align-items: center; gap: 2px; }
 .meta .more i { font-style: normal; font-size: 15px; line-height: 1; transition: transform .2s; }
 .open .meta .more i { transform: rotate(180deg); }
 
@@ -490,8 +492,8 @@ main { padding: 14px 16px 0; max-width: 640px; margin: 0 auto; }
 .room:disabled { cursor: default; }
 .room-no { font-size: 13px; font-weight: 700; }
 .room.has { border: 1.5px solid var(--hero-2); background: var(--card); border: 1.5px solid color-mix(in srgb, var(--hero-2) 35%, var(--line)); background: color-mix(in srgb, var(--hero-2) 7%, var(--card)); color: var(--text); }
-.room.has .room-no { color: var(--hero-2); font-weight: 800; }
-.room-booth { font-size: 12.5px; font-weight: 700; line-height: 1.3; word-break: keep-all; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.room.has .room-no { color: var(--link); font-weight: 800; }
+.room-booth { font-size: 12.5px; font-weight: 700; line-height: 1.3; word-break: keep-all; overflow-wrap: anywhere; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .dots { display: flex; gap: 3px; margin-top: 2px; }
 .dots .dot { width: 8px; height: 8px; }
 .room.dim { opacity: .35; }
@@ -534,7 +536,7 @@ main { padding: 14px 16px 0; max-width: 640px; margin: 0 auto; }
   border-radius: 999px;
   padding: 8px 14px;
   background: transparent;
-  color: var(--hero-2);
+  color: var(--link);
   font-size: 14px;
   font-weight: 700;
 }
@@ -753,7 +755,7 @@ body.has-fab .foot { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
 .fav[aria-pressed="true"] { color: var(--gold); }
 .card.fav-on { box-shadow: var(--shadow), inset 0 0 0 2px color-mix(in srgb, var(--gold) 55%, transparent); }
 /* 🔗 공유 */
-.share { display: block; margin: 0 auto 6px; border: 1.5px solid var(--hero-2); background: var(--card); color: var(--hero-2); font: inherit; font-size: 15px; font-weight: 800; padding: 11px 18px; border-radius: 999px; cursor: pointer; }
+.share { display: block; margin: 0 auto 6px; border: 1.5px solid var(--hero-2); background: var(--card); color: var(--link); font: inherit; font-size: 15px; font-weight: 800; padding: 11px 18px; border-radius: 999px; cursor: pointer; }
 .share-msg { min-height: 1.2em; margin: 0 auto 12px; max-width: 320px; font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
 /* ✨ 방금 바뀐 부스 반짝 */
 .card.flash { animation: flash 1s ease-out 2; }
