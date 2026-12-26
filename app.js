@@ -2,7 +2,7 @@
 import {
   firebaseConfig, TEST_MODE, REFRESH_MS, COOLDOWN_MS, IDLE_STOP_MS, STALE_MS, STATES, CATEGORIES, FESTIVAL,
   isEvent, shownState, stateLabel
-} from "./config.js?v=10";
+} from "./config.js?v=11";
 
 const CACHE_KEY = "festival-status-v1";
 const CACHE_MAX_MS = 3 * 60 * 60 * 1000; // 3시간 넘은 저장 데이터는 버려요 (전날 테스트 데이터가 축제 날 보이지 않게)
@@ -40,7 +40,7 @@ let lastPicksHTML = "";
 const localWrites = {};   // 이 폰에서 방금 저장한 칸 { 칸이름: {value, at} } (읽는 도중에 저장하면 옛 값으로 되돌아가지 않게)
 let crowded = false;      // 서버가 "요청이 너무 많다"고 답함 (무료 한도) → 천천히 다시 시도
 const CROWDED_MS = 3 * 60 * 1000;
-const TOUCH_REFRESH_MS = 20 * 1000;     // 화면을 만졌을 때 마지막 읽기에서 20초 지났으면 바로 확인
+const TOUCH_REFRESH_MS = 60 * 1000;     // 화면을 만졌을 때 마지막 읽기에서 1분 지났으면 바로 확인
 const BOOTH_IDLE_MS = 2 * 60 * 1000;    // 부스 운영자 폰은 10분 안 만져도 멈추지 않고 2분마다 확인
 let started = false;                    // 첫 화면 준비가 끝났는지 (그 전에는 터치로 읽지 않음)
 
@@ -607,9 +607,9 @@ function toMin(t) { const [h, m] = String(t).split(":").map(Number); return h * 
 function hm(min) { return `${String(Math.floor(min / 60) % 24).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`; }
 
 // ---------- 자동 새로고침 ----------
-// 화면이 보이는 동안에만 30초(REFRESH_MS)마다 읽기. 10분간 안 건드리면 멈춤 (무료 한도 절약)
+// 화면이 보이는 동안에만 1분(REFRESH_MS)마다 읽기. 10분간 안 건드리면 멈춤 (무료 한도 절약)
 // 지금 몇 ms마다 읽을지 (0 = 멈춤)
-// - 행사부 폰: 안 만져도 30초마다 (부스 상태 목록을 켜 두고 지켜봐야 하니까요)
+// - 행사부 폰: 안 만져도 1분마다 (부스 상태 목록을 켜 두고 지켜봐야 하니까요)
 // - 부스 운영자 폰: 10분 안 만지면 2분마다 (다른 폰에서 바꾼 상태가 "지금 상태"에 맞게 보이게)
 // - 손님 폰: 10분 안 만지면 멈춤 (무료 한도 절약)
 function refreshGap() {
@@ -633,7 +633,7 @@ function tick() {
 function touched() {
   lastTouch = Date.now();
   if (paused) { paused = false; tick(); }
-  // 화면을 만지거나 스크롤하면, 마지막 읽기에서 20초가 지났을 때 바로 확인 (한도 초과 중이면 3분 간격 그대로)
+  // 화면을 만지거나 스크롤하면, 마지막 읽기에서 1분이 지났을 때 바로 확인 (한도 초과 중이면 3분 간격 그대로)
   if (started && !crowded && !loading && document.visibilityState === "visible" &&
       Date.now() - lastFetchAt >= TOUCH_REFRESH_MS) refresh();
 }
@@ -683,7 +683,9 @@ async function start() {
       sortFree = true;
       $("sortBtn").setAttribute("aria-pressed", true);
       renderList();
-      $("boothList").scrollIntoView({ behavior: "smooth", block: "start" });
+      // 위에 붙어 있는 분류 줄 높이만큼 덜 내려가서 첫 카드가 가려지지 않게
+      const top = $("boothList").getBoundingClientRect().top + scrollY - document.querySelector(".toolbar").offsetHeight - 8;
+      scrollTo({ top: Math.max(0, top), behavior: "smooth" });
       return;
     }
     const go = ev.target.closest(".pick");
@@ -784,7 +786,7 @@ async function start() {
 // ---------- 운영자 창 ----------
 // 손님은 이 창을 안 열면 로그인 프로그램(Firebase SDK)을 내려받지 않아요 → 손님 화면은 가볍게
 let staffLoading = null;
-const loadStaff = () => (staffLoading = staffLoading || import("./staff.js?v=10"));
+const loadStaff = () => (staffLoading = staffLoading || import("./staff.js?v=11"));
 
 function setupStaff() {
   const sheet = $("staffSheet");

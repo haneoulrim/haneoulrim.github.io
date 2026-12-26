@@ -17,7 +17,7 @@ export const TEST_MODE =
   !firebaseConfig.apiKey || (IS_LOCAL && new URLSearchParams(location.search).has("test"));
 
 // ===== 동작 설정 (보통은 그대로 두세요) =====
-export const REFRESH_MS = 30 * 1000;        // 자동 새로고침 간격 (30초)
+export const REFRESH_MS = 60 * 1000;        // 자동 새로고침 간격 (1분, 무료 한도 절약)
 export const COOLDOWN_MS = 10 * 1000;       // 새로고침 버튼 쿨다운 (10초)
 export const IDLE_STOP_MS = 10 * 60 * 1000; // 10분간 화면을 안 건드리면 자동 새로고침 멈춤 (무료 한도 절약)
 export const STALE_MS = 30 * 60 * 1000;     // 30분 넘게 업데이트 없으면 "정보 오래됨"

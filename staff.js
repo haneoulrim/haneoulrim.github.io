@@ -4,7 +4,7 @@
 // - 행사부 계정(admin)   → 손님 화면 맨 위에 뜨는 공지 한 줄 쓰기
 import {
   firebaseConfig, TEST_MODE, STATES, STALE_MS, NOTICE_MAX, SOLDOUT_MAX, EVENT_STATES, isEvent, shownState, stateLabel, ro
-} from "./config.js?v=10";
+} from "./config.js?v=11";
 
 const EMAIL_DOMAIN = "@festival.local";      // 계정 이메일: artlab@festival.local
 const ADMIN_ID = "admin";                    // 행사부 계정: admin@festival.local
@@ -23,7 +23,7 @@ let booths = [];
 let busy = false;
 let lastSavedAt = 0;   // 내 부스를 마지막으로 업데이트한 시각 (ms)
 let currentState = null;
-let all = {};          // 상태 문서 전체 (행사부 화면용, 손님 화면이 30초마다 읽은 값을 같이 써요 → 추가 읽기 없음)
+let all = {};          // 상태 문서 전체 (행사부 화면용, 손님 화면이 1분마다 읽은 값을 같이 써요 → 추가 읽기 없음)
 let adminOpen = null;  // 행사부 화면에서 펼친 부스
 const SAVE_TIMEOUT_MS = 10000; // 10초 안에 저장이 안 끝나면 "연결이 느려요" 안내
 const boothOf = (id) => booths.find((x) => x.id === id);
@@ -456,7 +456,7 @@ async function start() {
     if (head) { adminOpen = adminOpen === head.dataset.id ? null : head.dataset.id; renderAdmin(); }
   });
 
-  // 손님 화면이 새로 읽으면(30초마다, 부스 폰은 안 만지면 2분마다) 행사부 목록도 같이 갱신 (추가 읽기 없음)
+  // 손님 화면이 새로 읽으면(1분마다, 부스 폰은 안 만지면 2분마다) 행사부 목록도 같이 갱신 (추가 읽기 없음)
   // 부스 폰이 2대 이상이거나 행사부가 대신 바꿨을 때도 내 화면의 "지금 상태"·알림이 맞게
   addEventListener("status-updated", (ev) => {
     all = { ...ev.detail };
