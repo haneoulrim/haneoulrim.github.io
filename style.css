@@ -761,7 +761,9 @@ body.has-fab .foot { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
 @media (prefers-reduced-motion: reduce) { .card.flash { animation: none; outline: 3px solid var(--gold); } }
 /* 👍 지금 가기 좋은 곳 */
 .picks { margin-bottom: 10px; padding: 12px 14px; border-radius: var(--radius); background: var(--free-bg); }
-.picks-title { margin: 0 0 8px; font-size: 14px; font-weight: 800; color: var(--free-fg); }
+.picks-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.picks-title { margin: 0; font-size: 14px; font-weight: 800; color: var(--free-fg); }
+.picks-all { flex: none; border: 0; background: none; color: var(--free-fg); font: inherit; font-size: 13px; font-weight: 700; padding: 4px 2px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .picks-list { display: flex; flex-wrap: wrap; gap: 6px; }
 .picks-list .pick { border: 1.5px solid var(--free); background: var(--card); color: var(--text); font: inherit; font-size: 14px; font-weight: 700; padding: 7px 12px; border-radius: 999px; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* ✅ 다녀온 부스 도장 */

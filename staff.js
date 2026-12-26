@@ -28,7 +28,7 @@ let adminOpen = null;  // 행사부 화면에서 펼친 부스
 const SAVE_TIMEOUT_MS = 10000; // 10초 안에 저장이 안 끝나면 "연결이 느려요" 안내
 const boothOf = (id) => booths.find((x) => x.id === id);
 
-// 대회 부스(비전활성부)면 버튼을 "시작 전 · 진행 중 · 종료" 3개로, 아니면 원래 4개로
+// 대회 부스(e스포츠 대회)면 버튼을 "시작 전 · 진행 중 · 종료" 3개로, 아니면 원래 4개로
 function setButtons(b) {
   const ev = isEvent(b);
   document.querySelectorAll(".big-buttons button").forEach((btn) => {

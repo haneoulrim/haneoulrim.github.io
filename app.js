@@ -249,7 +249,7 @@ function matches(b) {
 
 // 30분 넘게 업데이트가 없으면 "정보 오래됨"
 // 단, "마감·품절"은 다시 누를 일이 없으니 오래돼도 마감으로 보여줘요
-// 대회 부스(비전활성부)는 한참 그대로일 수 있어서 "오래됨"으로 안 봐요
+// 대회 부스(e스포츠 대회)는 한참 그대로일 수 있어서 "오래됨"으로 안 봐요
 const isStale = (s, b) => !!s && !isEvent(b) && s.state !== "closed" && Date.now() - s.updatedAt > STALE_MS;
 
 // "여유 먼저" 정렬 순서: 여유 → 대기 조금 → 대기 많음 → 마감 → 정보 없음·오래됨
@@ -322,18 +322,63 @@ function renderList() {
   renderStamps();
 }
 
-// 👍 지금 가기 좋은 곳: "여유"인 부스 최대 3곳 (관심 부스 → 안 가 본 곳 → 최근에 확인된 곳 순)
-function renderPicks() {
-  const list = query || view !== "list" ? [] : booths
-    .filter((b) => (filter === "all" || b.category === filter))
-    .filter((b) => { const s = stateOf(b); return s && !isEvent(b) && s.state === "free" && !isStale(s, b); })
-    .sort((x, y) => (favs.has(y.id) - favs.has(x.id)) || (visited.has(x.id) - visited.has(y.id)) ||
-      (status[y.id].updatedAt - status[x.id].updatedAt))
-    .slice(0, 3);
-  const html = list.length ? `<p class="picks-title">👍 지금 바로 갈 수 있어요</p><div class="picks-list">${list.map((b) =>
-    `<button type="button" class="pick" data-id="${esc(b.id)}">${favs.has(b.id) ? "⭐ " : ""}${esc(b.name)}</button>`).join("")}</div>` : "";
+// 👍 지금 가기 좋은 곳: "여유"인 부스를 3곳씩, 1분마다 다음 3곳으로 돌려 보여 줘요 (이미 받은 데이터만 써요)
+// - 순서는 폰마다 다르게 섞어요(손님이 한 부스로 몰리지 않게). 관심 부스는 맨 앞, 다녀온 부스는 맨 뒤
+// - 보이던 부스가 여유가 아니게 되면 새로 읽은 순간 빼고 다음 부스로 채워요
+const PICK_N = 3;
+const PICK_ROTATE_MS = 60 * 1000;   // 1분마다 다음 3곳
+const PICK_HOLD_MS = 5 * 1000;      // 화면을 만진 지 5초 안에는 안 돌려요 (누르려는 순간 바뀌지 않게)
+const pickRand = {};                 // 페이지를 열 때 정해지는 폰마다 다른 순서
+const rnd = (id) => (pickRand[id] ??= Math.random());
+let pickShown = [];                  // 지금 보이는 추천 부스 id
+let pickRotatedAt = Date.now();
+
+function pickPool() {
+  return booths
+    .filter((b) => (filter === "all" || b.category === filter) && !isEvent(b))
+    .filter((b) => { const s = stateOf(b); return s && s.state === "free" && !isStale(s, b); })
+    .sort((x, y) => (favs.has(y.id) - favs.has(x.id)) || (visited.has(x.id) - visited.has(y.id)) || (rnd(x.id) - rnd(y.id)));
+}
+
+function renderPicks(rotate = false) {
+  const pool = query || view !== "list" ? [] : pickPool();
+  const ids = pool.map((b) => b.id);
+  if (ids.length <= PICK_N) {
+    pickShown = ids;                                   // 3곳 이하면 다 보여 주고 안 돌려요
+  } else {
+    const keep = pickShown.filter((id) => ids.includes(id));
+    const last = keep.length ? Math.max(...keep.map((id) => ids.indexOf(id))) : -1;
+    if (rotate) {
+      const start = last + 1 >= ids.length ? 0 : last + 1; // 끝까지 가면 처음으로
+      pickShown = ids.slice(start, start + PICK_N);
+    } else if (keep.length < PICK_N) {
+      // 빠진 자리는 지금 보이는 것 다음 부스로 채우기 (끝까지 가면 처음부터)
+      const fill = [];
+      for (let k = 1; k < ids.length && keep.length + fill.length < PICK_N; k++) {
+        const id = ids[(last + k + ids.length) % ids.length];
+        if (!keep.includes(id) && !fill.includes(id)) fill.push(id);
+      }
+      pickShown = [...keep, ...fill];
+    } else {
+      pickShown = keep;
+    }
+    pickShown.sort((a, b) => ids.indexOf(a) - ids.indexOf(b));
+  }
+  const html = ids.length ? `<div class="picks-head"><p class="picks-title">👍 지금 바로 갈 수 있어요 · 여유 ${ids.length}곳</p>` +
+    `<button type="button" class="picks-all">전체 보기</button></div><div class="picks-list">${pickShown.map((id) => {
+      const b = booths.find((x) => x.id === id);
+      return `<button type="button" class="pick" data-id="${esc(id)}">${favs.has(id) ? "⭐ " : ""}${esc(b.name)}</button>`;
+    }).join("")}</div>` : "";
   $("picks").hidden = !html;
   if (html !== lastPicksHTML) { $("picks").innerHTML = html; lastPicksHTML = html; }
+}
+
+// 1초마다 불러서, 1분이 지났고 5초 동안 화면을 안 만졌으면 다음 3곳으로
+function rotatePicks() {
+  if (document.visibilityState !== "visible" || Date.now() - pickRotatedAt < PICK_ROTATE_MS) return;
+  if (Date.now() - lastTouch < PICK_HOLD_MS) return;
+  pickRotatedAt = Date.now();
+  renderPicks(true);
 }
 
 // ✅ 도장 개수
@@ -578,6 +623,7 @@ function refreshGap() {
 
 function tick() {
   renderBar(); // 쿨다운 숫자 갱신
+  rotatePicks();
   if (document.visibilityState !== "visible" || paused || loading) return;
   const gap = refreshGap();
   if (!gap) { paused = true; renderBar(); return; }
@@ -631,7 +677,18 @@ async function start() {
     if (go) goToBooth(go.dataset.id);
   });
   // 추천 · 알림에서 부스 누르기
-  $("picks").addEventListener("click", (ev) => { const go = ev.target.closest(".pick"); if (go) goToBooth(go.dataset.id); });
+  $("picks").addEventListener("click", (ev) => {
+    if (ev.target.closest(".picks-all")) {
+      // 전체 보기: "여유 먼저" 정렬을 켜고 부스 목록으로 내려가기
+      sortFree = true;
+      $("sortBtn").setAttribute("aria-pressed", true);
+      renderList();
+      $("boothList").scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    const go = ev.target.closest(".pick");
+    if (go) goToBooth(go.dataset.id);
+  });
   $("toast").addEventListener("click", (ev) => {
     const go = ev.target.closest(".toast-go");
     hideToast();

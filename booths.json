@@ -17,5 +17,5 @@
   { "id": "parkgane", "name": "박가네 종갓집", "room": "2-8", "category": "food", "intro": "불닭 오믈렛" },
   { "id": "malatang", "name": "麻辣烫(마라탕)", "room": "2-9", "category": "food", "intro": "마라탕" },
   { "id": "jjimjil", "name": "너내꺼로찜했다", "room": "2-4", "category": "food", "intro": "찜질방 먹거리" },
-  { "id": "esports", "name": "비전활성부", "room": "학생회의실", "category": "game", "type": "event", "intro": "e스포츠 대회" }
+  { "id": "esports", "name": "e스포츠 대회", "room": "학생회의실", "category": "game", "type": "event", "intro": "교내 e스포츠 대회예요" }
 ]
