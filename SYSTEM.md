@@ -99,7 +99,7 @@ festival/status
 3. 2~3분 뒤 사이트를 새로고침해서 확인해요.
 
 - 순서를 지키는 이유: 새 화면이 옛 규칙에 쓰기를 하면 거절돼요.
-- **캐시 버전표**: JS/CSS를 고치면 `?v=숫자`를 모든 곳에서 함께 올려요. 지금은 `v=9`이에요.
+- **캐시 버전표**: JS/CSS를 고치면 `?v=숫자`를 모든 곳에서 함께 올려요. 지금은 `v=10`이에요.
   - 바꿀 곳: `index.html`(style.css, app.js), `app.js`(config.js, staff.js), `staff.js`(config.js), `check.html`(style.css, config.js)
   - 이유: GitHub Pages가 파일을 10분 동안 캐시해서, 옛 파일과 새 파일이 섞이면 화면이 깨질 수 있어요.
 - 사람이 직접 끌어다 올리는 방식이에요. GitHub 파일을 브라우저에서 직접 고쳐 쓰지 않아요.

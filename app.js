@@ -2,7 +2,7 @@
 import {
   firebaseConfig, TEST_MODE, REFRESH_MS, COOLDOWN_MS, IDLE_STOP_MS, STALE_MS, STATES, CATEGORIES, FESTIVAL,
   isEvent, shownState, stateLabel
-} from "./config.js?v=9";
+} from "./config.js?v=10";
 
 const CACHE_KEY = "festival-status-v1";
 const CACHE_MAX_MS = 3 * 60 * 60 * 1000; // 3시간 넘은 저장 데이터는 버려요 (전날 테스트 데이터가 축제 날 보이지 않게)
@@ -329,7 +329,7 @@ const PICK_N = 3;
 const PICK_ROTATE_MS = 60 * 1000;   // 1분마다 다음 3곳
 const PICK_HOLD_MS = 5 * 1000;      // 화면을 만진 지 5초 안에는 안 돌려요 (누르려는 순간 바뀌지 않게)
 const pickRand = {};                 // 페이지를 열 때 정해지는 폰마다 다른 순서
-const rnd = (id) => (pickRand[id] ??= Math.random());
+const rnd = (id) => (id in pickRand ? pickRand[id] : (pickRand[id] = Math.random())); // 오래된 폰에서도 되는 문법으로
 let pickShown = [];                  // 지금 보이는 추천 부스 id
 let pickRotatedAt = Date.now();
 
@@ -784,7 +784,7 @@ async function start() {
 // ---------- 운영자 창 ----------
 // 손님은 이 창을 안 열면 로그인 프로그램(Firebase SDK)을 내려받지 않아요 → 손님 화면은 가볍게
 let staffLoading = null;
-const loadStaff = () => (staffLoading = staffLoading || import("./staff.js?v=9"));
+const loadStaff = () => (staffLoading = staffLoading || import("./staff.js?v=10"));
 
 function setupStaff() {
   const sheet = $("staffSheet");

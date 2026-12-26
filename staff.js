@@ -4,7 +4,7 @@
 // - 행사부 계정(admin)   → 손님 화면 맨 위에 뜨는 공지 한 줄 쓰기
 import {
   firebaseConfig, TEST_MODE, STATES, STALE_MS, NOTICE_MAX, SOLDOUT_MAX, EVENT_STATES, isEvent, shownState, stateLabel, ro
-} from "./config.js?v=9";
+} from "./config.js?v=10";
 
 const EMAIL_DOMAIN = "@festival.local";      // 계정 이메일: artlab@festival.local
 const ADMIN_ID = "admin";                    // 행사부 계정: admin@festival.local
