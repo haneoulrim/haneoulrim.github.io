@@ -2,7 +2,9 @@
 // - 손님 화면(app.js)이 "운영자" 버튼을 눌렀을 때만 이 파일을 불러와요
 // - 부스 계정(artlab)    → 내 부스 상태 버튼 4개
 // - 행사부 계정(admin)   → 손님 화면 맨 위에 뜨는 공지 한 줄 쓰기
-import { firebaseConfig, TEST_MODE, STATES, STALE_MS, NOTICE_MAX, SOLDOUT_MAX } from "./config.js?v=8";
+import {
+  firebaseConfig, TEST_MODE, STATES, STALE_MS, NOTICE_MAX, SOLDOUT_MAX, EVENT_STATES, isEvent, shownState, stateLabel, ro
+} from "./config.js?v=9";
 
 const EMAIL_DOMAIN = "@festival.local";      // 계정 이메일: artlab@festival.local
 const ADMIN_ID = "admin";                    // 행사부 계정: admin@festival.local
@@ -24,6 +26,21 @@ let currentState = null;
 let all = {};          // 상태 문서 전체 (행사부 화면용, 손님 화면이 30초마다 읽은 값을 같이 써요 → 추가 읽기 없음)
 let adminOpen = null;  // 행사부 화면에서 펼친 부스
 const SAVE_TIMEOUT_MS = 10000; // 10초 안에 저장이 안 끝나면 "연결이 느려요" 안내
+const boothOf = (id) => booths.find((x) => x.id === id);
+
+// 대회 부스(비전활성부)면 버튼을 "시작 전 · 진행 중 · 종료" 3개로, 아니면 원래 4개로
+function setButtons(b) {
+  const ev = isEvent(b);
+  document.querySelectorAll(".big-buttons button").forEach((btn) => {
+    const k = btn.dataset.state;
+    if (!btn.dataset.orig) btn.dataset.orig = btn.innerHTML;
+    btn.hidden = ev && !EVENT_STATES[k];
+    btn.innerHTML = ev && EVENT_STATES[k] ? `<b>${EVENT_STATES[k].label}</b><small>${EVENT_STATES[k].hint}</small>` : btn.dataset.orig;
+    btn.style.order = ev && k === "some" ? "-1" : "";          // 시작 전 → 진행 중 → 종료 순서
+    btn.style.gridColumn = ev && k === "closed" ? "1 / -1" : ""; // 종료는 한 줄 전체
+  });
+  document.querySelector(".soldout-box").hidden = ev; // 대회는 품절 칸이 필요 없어요
+}
 
 // ---------- 화면 전환 ----------
 function showLogin(msg = "") {
@@ -54,8 +71,9 @@ function showMain(id, data = {}) {
     renderReminder();
     return;
   }
-  const b = booths.find((x) => x.id === id);
+  const b = boothOf(id);
   $("boothName").textContent = b ? b.name : id + " (booths.json에 없음)";
+  setButtons(b);
   $("adminView").hidden = true;
   $("boothView").hidden = false;
   $("result").textContent = "";
@@ -68,9 +86,10 @@ function showMain(id, data = {}) {
 
 function markCurrent(state) {
   currentState = state;
+  const b = boothOf(boothId);
   document.querySelectorAll(".big-buttons button").forEach((btn) =>
-    btn.classList.toggle("on", btn.dataset.state === state));
-  $("current").textContent = STATES[state] ? "지금 상태: " + STATES[state].label : "아직 입력한 상태가 없어요";
+    btn.classList.toggle("on", btn.dataset.state === shownState(b, state)));
+  $("current").textContent = STATES[state] ? "지금 상태: " + stateLabel(b, state) : "아직 입력한 상태가 없어요";
 }
 
 // 마지막 업데이트 후 25분이 지나면 노란 알림 (+ 손님 화면 오른쪽 아래 버튼에도 표시)
@@ -87,12 +106,16 @@ function renderReminder() {
     return;
   }
   const min = Math.floor((Date.now() - lastSavedAt) / 60000);
+  const b = boothOf(boothId);
+  const ev = isEvent(b);
   const closed = currentState === "closed"; // 마감은 다시 누르지 않아도 돼요
-  const late = !closed && (!lastSavedAt || Date.now() - lastSavedAt > WARN_MS);
+  // 대회 부스는 한참 그대로일 수 있어서 "눌러 주세요" 알림은 한 번도 안 눌렀을 때만
+  const late = !closed && (!lastSavedAt || (!ev && Date.now() - lastSavedAt > WARN_MS));
   box.hidden = false;
   box.classList.toggle("late", late);
   box.innerHTML = closed
-    ? "마감 상태예요. 손님 화면에도 계속 마감으로 보여요.<br>다시 열면 버튼을 눌러 주세요."
+    ? (ev ? "종료 상태예요. 손님 화면에도 계속 종료로 보여요.<br>다시 시작하면 버튼을 눌러 주세요."
+          : "마감 상태예요. 손님 화면에도 계속 마감으로 보여요.<br>다시 열면 버튼을 눌러 주세요.")
     : !lastSavedAt
     ? "⏰ <b>아직 한 번도 누르지 않았어요.</b><br>지금 상황 버튼을 눌러 주세요."
     : late
@@ -101,7 +124,7 @@ function renderReminder() {
   document.title = (late ? "⏰ " : "") + BASE_TITLE; // 탭 제목으로도 알림
   if (fab) {
     fab.className = "staff-fab" + (late ? " late" : "");
-    fab.textContent = (late ? "⏰ 상태 눌러 주세요" : "✏️ 내 부스") + " · " + (STATES[currentState]?.label || "입력 전");
+    fab.textContent = (late ? "⏰ 상태 눌러 주세요" : "✏️ 내 부스") + " · " + (stateLabel(b, currentState) || "입력 전");
   }
 }
 
@@ -143,7 +166,8 @@ function renderAdmin() {
   const rows = booths.map((b, i) => {
     const s = all[b.id];
     const known = s && STATES[s.state];
-    const old = !known || (s.state !== "closed" && now - s.updatedAt > STALE_MS);
+    // 대회 부스는 한 번도 안 눌렀을 때만 "확인 필요"
+    const old = !known || (!isEvent(b) && s.state !== "closed" && now - s.updatedAt > STALE_MS);
     return { b, s: known ? s : null, old, i };
   }).sort((x, y) => (y.old - x.old) || (x.i - y.i));
   const oldCount = rows.filter((r) => r.old).length;
@@ -152,11 +176,11 @@ function renderAdmin() {
     rows.map(({ b, s, old }) => `<li class="${old ? "old" : ""}${adminOpen === b.id ? " open" : ""}">
       <button type="button" class="ab-head" data-id="${esc(b.id)}">
         <span class="ab-name">${old ? "⚠ " : ""}${esc(b.name)}</span>
-        <span class="ab-st ${s ? "st-" + s.state : ""}">${s ? STATES[s.state].label : "입력 전"}</span>
+        <span class="ab-st ${s ? "st-" + shownState(b, s.state) : ""}">${s ? stateLabel(b, s.state) : "입력 전"}</span>
         <small>${s ? agoText(s.updatedAt) : "한 번도 안 누름"}${s && s.soldout ? " · 품절: " + esc(s.soldout) : ""}</small>
       </button>
-      ${adminOpen === b.id ? `<div class="ab-btns">${Object.entries(STATES).map(([k, v]) =>
-        `<button type="button" class="st-${k}${s && s.state === k ? " on" : ""}" data-admin-state="${k}" data-id="${esc(b.id)}">${v.label}</button>`).join("")}</div>` : ""}
+      ${adminOpen === b.id ? `<div class="ab-btns">${(isEvent(b) ? ["some", "free", "closed"] : Object.keys(STATES)).map((k) =>
+        `<button type="button" class="st-${k}${s && shownState(b, s.state) === k ? " on" : ""}" data-admin-state="${k}" data-id="${esc(b.id)}">${stateLabel(b, k)}</button>`).join("")}</div>` : ""}
     </li>`).join("");
 }
 
@@ -310,7 +334,7 @@ async function start() {
         lastSavedAt = Date.now();
         renderReminder();
         $("result").className = "result ok";
-        $("result").textContent = "반영됨 ✓ " + STATES[state].label;
+        $("result").textContent = "반영됨 ✓ " + stateLabel(boothOf(boothId), state);
         tellPage(boothId, value, true); // 1초 뒤 창 닫고 손님 화면 보여 주기
       } catch (e) {
         console.warn(e);
@@ -410,7 +434,7 @@ async function start() {
       if (busy) return say("adminResult", "잠깐만요, 2~3초 뒤에 다시 눌러 주세요.");
       busy = true;
       const id = set.dataset.id, state = set.dataset.adminState;
-      const name = (booths.find((b) => b.id === id) || {}).name || id;
+      const name = (boothOf(id) || {}).name || id;
       say("adminResult", "저장 중…");
       try {
         const value = state === "closed" ? { state, soldout: "" } : { state };
@@ -418,7 +442,7 @@ async function start() {
         all = { ...all, [id]: { ...all[id], ...value, updatedAt: Date.now() } };
         adminOpen = null;
         renderAdmin();
-        say("adminResult", `${name} → ${STATES[state].label} ✓`, "ok");
+        say("adminResult", `${name} → ${stateLabel(boothOf(id), state)} ✓`, "ok");
         tellPage(id, value, false);
       } catch (e) {
         console.warn(e);
@@ -432,7 +456,7 @@ async function start() {
     if (head) { adminOpen = adminOpen === head.dataset.id ? null : head.dataset.id; renderAdmin(); }
   });
 
-  // 손님 화면이 30초마다 새로 읽으면 행사부 목록도 같이 갱신 (추가 읽기 없음)
+  // 손님 화면이 새로 읽으면(30초마다, 부스 폰은 안 만지면 2분마다) 행사부 목록도 같이 갱신 (추가 읽기 없음)
   // 부스 폰이 2대 이상이거나 행사부가 대신 바꿨을 때도 내 화면의 "지금 상태"·알림이 맞게
   addEventListener("status-updated", (ev) => {
     all = { ...ev.detail };
@@ -445,6 +469,12 @@ async function start() {
       const s = all[boothId];
       if (s && STATES[s.state] && s.updatedAt > lastSavedAt) {
         lastSavedAt = s.updatedAt;
+        const b = boothOf(boothId);
+        // 같은 계정으로 로그인한 다른 폰(또는 행사부)이 상태를 바꿨을 때
+        if (shownState(b, s.state) !== shownState(b, currentState)) {
+          $("result").className = "result";
+          $("result").textContent = `📱 다른 기기에서 ‘${ro(stateLabel(b, s.state)).replace(/(으로|로)$/, "’$1")} 바꿨어요`;
+        }
         markCurrent(s.state);
         if (document.activeElement !== $("soldoutInput")) $("soldoutInput").value = s.soldout || "";
         renderReminder();

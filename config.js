@@ -30,6 +30,26 @@ export const STATES = {
   closed: { label: "마감·품절" }
 };
 
+// 대회처럼 "시작 전 → 진행 중 → 종료"로 가는 부스 (booths.json에 "type": "event")
+// 저장되는 값은 그대로(free/some/busy/closed)고, 보이는 글자만 달라요 → firestore.rules는 안 바꿔도 돼요
+export const EVENT_STATES = {
+  some:   { label: "시작 전", hint: "아직 시작 안 했어요" },
+  free:   { label: "진행 중", hint: "지금 대회 중이에요" },
+  closed: { label: "종료",    hint: "대회가 끝났어요" }
+};
+export const isEvent = (b) => !!b && b.type === "event";
+// 대회 부스에 busy가 저장돼 있으면 "진행 중"(free)으로 보여요
+export const shownState = (b, st) => (isEvent(b) && st === "busy" ? "free" : st);
+export const stateLabel = (b, st) => {
+  const k = shownState(b, st);
+  return ((isEvent(b) ? EVENT_STATES : STATES)[k] || {}).label || "";
+};
+// "종료로", "대기 많음으로": 앞 글자 받침에 맞는 조사
+export const ro = (word) => {
+  const c = String(word).charCodeAt(String(word).length - 1) - 0xac00;
+  return word + (c >= 0 && c < 11172 && c % 28 !== 0 && c % 28 !== 8 ? "으로" : "로");
+};
+
 export const CATEGORIES = { food: "먹거리", experience: "체험", game: "게임" };
 
 // 축제 날 부스 운영 시간 → 그날 시작 전·끝난 뒤에 손님 화면 맨 위에 안내가 떠요

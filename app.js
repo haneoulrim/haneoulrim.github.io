@@ -1,7 +1,8 @@
 // 고객용 화면 (index.html)
 import {
-  firebaseConfig, TEST_MODE, REFRESH_MS, COOLDOWN_MS, IDLE_STOP_MS, STALE_MS, STATES, CATEGORIES, FESTIVAL
-} from "./config.js?v=8";
+  firebaseConfig, TEST_MODE, REFRESH_MS, COOLDOWN_MS, IDLE_STOP_MS, STALE_MS, STATES, CATEGORIES, FESTIVAL,
+  isEvent, shownState, stateLabel
+} from "./config.js?v=9";
 
 const CACHE_KEY = "festival-status-v1";
 const CACHE_MAX_MS = 3 * 60 * 60 * 1000; // 3시간 넘은 저장 데이터는 버려요 (전날 테스트 데이터가 축제 날 보이지 않게)
@@ -39,6 +40,9 @@ let lastPicksHTML = "";
 const localWrites = {};   // 이 폰에서 방금 저장한 칸 { 칸이름: {value, at} } (읽는 도중에 저장하면 옛 값으로 되돌아가지 않게)
 let crowded = false;      // 서버가 "요청이 너무 많다"고 답함 (무료 한도) → 천천히 다시 시도
 const CROWDED_MS = 3 * 60 * 1000;
+const TOUCH_REFRESH_MS = 20 * 1000;     // 화면을 만졌을 때 마지막 읽기에서 20초 지났으면 바로 확인
+const BOOTH_IDLE_MS = 2 * 60 * 1000;    // 부스 운영자 폰은 10분 안 만져도 멈추지 않고 2분마다 확인
+let started = false;                    // 첫 화면 준비가 끝났는지 (그 전에는 터치로 읽지 않음)
 
 // ---------- 데이터 읽기 ----------
 async function loadJSON(path) {
@@ -145,31 +149,46 @@ async function refresh() {
   }
 }
 
-// 지난번과 비교해서 상태가 바뀐 부스 → 반짝, 관심 부스가 "여유"가 되면 알림
+// 지난번과 비교해서 상태가 바뀐 부스 → 반짝
+// 관심 부스가 "여유"가 되거나 대회가 시작되면, 새 공지가 올라오면 → 화면 위 알림
 function findChanges(prev, next) {
   const changed = booths.filter((b) => {
     const a = prev[b.id], n = next[b.id];
-    return n && STATES[n.state] && (!a || a.state !== n.state);
+    return n && STATES[n.state] && (!a || shownState(b, a.state) !== shownState(b, n.state));
   });
-  if (!changed.length) return;
-  changed.forEach((b) => flashIds.add(b.id));
-  clearTimeout(flashTimer);
-  flashTimer = setTimeout(() => { flashIds.clear(); renderList(); }, 2500);
-  const nowFree = changed.filter((b) => favs.has(b.id) && next[b.id].state === "free");
-  if (nowFree.length) showToast(nowFree);
+  if (changed.length) {
+    changed.forEach((b) => flashIds.add(b.id));
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => { flashIds.clear(); renderList(); }, 2500);
+  }
+  const rows = [];
+  const nowFree = changed.filter((b) => favs.has(b.id) && shownState(b, next[b.id].state) === "free");
+  const more = (list) => (list.length > 1 ? ` 외 ${list.length - 1}곳` : "");
+  const shops = nowFree.filter((b) => !isEvent(b)), events = nowFree.filter(isEvent);
+  if (shops.length) rows.push({ key: "fav", id: shops[0].id, html: `⭐ <b>${esc(shops[0].name)}</b>${more(shops)} → 여유로 바뀌었어요!` });
+  if (events.length) rows.push({ key: "event", id: events[0].id, html: `⭐ <b>${esc(events[0].name)}</b>${more(events)} → 대회가 시작됐어요!` });
+  // 새 공지 (처음 열 때와 공지를 내릴 때는 안 띄워요)
+  const pn = prev._notice, nn = next._notice;
+  if (nn && nn.text && (!pn || pn.text !== nn.text || !!pn.urgent !== !!nn.urgent)) {
+    rows.push({ key: "notice", html: `${nn.urgent ? "⚠ <b>긴급 공지</b>" : "📢 <b>새 공지</b>"} · ${esc(nn.text)}` });
+  }
+  if (rows.length) showToast(rows);
 }
 
-// 🔔 화면 위에 잠깐 뜨는 알림 (8초 뒤 사라짐)
+// 🔔 화면 위에 잠깐 뜨는 알림 (8초 뒤 사라짐). 알림이 겹치면 줄을 나눠서 같이 보여요
 let toastTimer = null;
-function showToast(list) {
-  const b = list[0];
-  $("toast").innerHTML = `<span>⭐ <b>${esc(b.name)}</b>${list.length > 1 ? ` 외 ${list.length - 1}곳` : ""} → 여유로 바뀌었어요!</span>` +
-    `<button type="button" class="toast-go" data-id="${esc(b.id)}">보기</button>`;
+let toastRows = [];
+function showToast(rows) {
+  const keys = new Set(rows.map((r) => r.key));
+  toastRows = [...toastRows.filter((r) => !keys.has(r.key)), ...rows].slice(-3);
+  $("toast").innerHTML = toastRows.map((r) => `<div class="toast-row"><span>${r.html}</span>` +
+    (r.id ? `<button type="button" class="toast-go" data-id="${esc(r.id)}">보기</button>` : "") + `</div>`).join("");
   $("toast").hidden = false;
   try { navigator.vibrate && navigator.vibrate(200); } catch {}
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => ($("toast").hidden = true), 8000);
+  toastTimer = setTimeout(hideToast, 8000);
 }
+function hideToast() { $("toast").hidden = true; toastRows = []; }
 
 // 부스 카드로 이동해서 펼치기 (배치도·추천·알림에서 같이 씀)
 function goToBooth(id) {
@@ -230,14 +249,16 @@ function matches(b) {
 
 // 30분 넘게 업데이트가 없으면 "정보 오래됨"
 // 단, "마감·품절"은 다시 누를 일이 없으니 오래돼도 마감으로 보여줘요
-const isStale = (s) => !!s && s.state !== "closed" && Date.now() - s.updatedAt > STALE_MS;
+// 대회 부스(비전활성부)는 한참 그대로일 수 있어서 "오래됨"으로 안 봐요
+const isStale = (s, b) => !!s && !isEvent(b) && s.state !== "closed" && Date.now() - s.updatedAt > STALE_MS;
 
 // "여유 먼저" 정렬 순서: 여유 → 대기 조금 → 대기 많음 → 마감 → 정보 없음·오래됨
 const ORDER = { free: 0, some: 1, busy: 2, closed: 3 };
+const EVENT_ORDER = { free: 1, some: 2, closed: 3 }; // 대회: 진행 중 = 대기 조금, 시작 전 = 대기 많음, 종료 = 마감
 function rank(b) {
   const s = stateOf(b);
-  if (!s || isStale(s)) return 4;
-  return ORDER[s.state];
+  if (!s || isStale(s, b)) return 4;
+  return isEvent(b) ? EVENT_ORDER[shownState(b, s.state)] : ORDER[s.state];
 }
 
 // 부스 하나의 현재 상태 (모르는 값이면 null)
@@ -254,9 +275,9 @@ function renderList() {
   $("empty").textContent = query ? `“${query}” 검색 결과가 없어요.` : "해당 분류의 부스가 없어요.";
   const html = shown.map((b) => {
     const s = stateOf(b);
-    const stale = isStale(s);
-    const cls = s ? "st-" + s.state : "st-none";
-    const label = s ? STATES[s.state].label : "정보 없음";
+    const stale = isStale(s, b);
+    const cls = s ? "st-" + shownState(b, s.state) : "st-none";
+    const label = s ? stateLabel(b, s.state) : "정보 없음";
     const time = !s ? "아직 입력 전"
       : stale ? "정보 오래됨 · " + ago(s.updatedAt)
       : ago(s.updatedAt) + " 업데이트";
@@ -269,7 +290,7 @@ function renderList() {
         <span class="card-main">
           <span class="name">${esc(b.name)}</span>
           <span class="loc"><span aria-hidden="true">📍</span> ${esc(locText(b))}</span>
-          ${s && s.soldout && s.state !== "closed" ? `<span class="soldout">🚫 일부 품절: ${esc(s.soldout)}</span>` : ""}
+          ${s && s.soldout && s.state !== "closed" && !isEvent(b) ? `<span class="soldout">🚫 일부 품절: ${esc(s.soldout)}</span>` : ""}
         </span>
         <span class="pill"><i class="dot" aria-hidden="true"></i>${label}</span>
         <span class="meta">
@@ -305,7 +326,7 @@ function renderList() {
 function renderPicks() {
   const list = query || view !== "list" ? [] : booths
     .filter((b) => (filter === "all" || b.category === filter))
-    .filter((b) => { const s = stateOf(b); return s && s.state === "free" && !isStale(s); })
+    .filter((b) => { const s = stateOf(b); return s && !isEvent(b) && s.state === "free" && !isStale(s, b); })
     .sort((x, y) => (favs.has(y.id) - favs.has(x.id)) || (visited.has(x.id) - visited.has(y.id)) ||
       (status[y.id].updatedAt - status[x.id].updatedAt))
     .slice(0, 3);
@@ -396,7 +417,7 @@ function renderMap() {
               if (r === selectedRoom) cls.push("sel");
               const dots = list.map((b) => {
                 const s = stateOf(b);
-                return `<i class="dot ${s ? "st-" + s.state : "st-none"}"></i>`;
+                return `<i class="dot ${s ? "st-" + shownState(b, s.state) : "st-none"}"></i>`;
               }).join("");
               return `<button type="button" class="${cls.join(" ")}" data-room="${esc(r)}"${list.length ? "" : " disabled"}>
                 <span class="room-no">${esc(r)}</span>
@@ -417,10 +438,10 @@ function renderMap() {
       <p class="sub panel-tip">부스를 누르면 소개를 볼 수 있어요</p>
       <ul>${picked.map((b) => {
         const s = stateOf(b);
-        return `<li class="${s ? "st-" + s.state : "st-none"}">
+        return `<li class="${s ? "st-" + shownState(b, s.state) : "st-none"}">
           <button type="button" class="go-booth" data-id="${esc(b.id)}">
             <span class="name">${esc(b.name)}</span>
-            <span class="pill"><i class="dot"></i>${s ? STATES[s.state].label : "정보 없음"}</span>
+            <span class="pill"><i class="dot"></i>${s ? stateLabel(b, s.state) : "정보 없음"}</span>
           </button>
         </li>`;
       }).join("")}</ul>
@@ -464,7 +485,7 @@ function renderCounts() {
   const n = { free: 0, some: 0, busy: 0, closed: 0 };
   booths.forEach((b) => {
     const s = stateOf(b);
-    if (s && !isStale(s)) n[s.state]++;
+    if (s && !isEvent(b) && !isStale(s, b)) n[s.state]++; // 대회 부스는 여유·대기 숫자에서 빼요
   });
   document.querySelectorAll("#summary li").forEach((li) => {
     const key = li.className.replace("st-", "");
@@ -484,8 +505,10 @@ function renderBar() {
   else {
     // 자동 새로고침이 잘 되고 있는지 눈으로 보이게 (5초 단위로만 바꿔서 글자가 덜 깜빡이게)
     const sec = Math.floor((Date.now() - savedAt) / 5000) * 5;
-    const when = sec < 5 ? "방금 확인" : sec < 90 ? `${sec}초 전 확인` : `${hhmm(savedAt)} 기준`;
-    net.textContent = paused ? `${hhmm(savedAt)} 기준 · 자동 새로고침 멈춤` : `${when} · ${Math.round(REFRESH_MS / 1000)}초마다 자동 확인`;
+    const when = sec < 5 ? "방금 확인" : sec < 180 ? `${sec}초 전 확인` : `${hhmm(savedAt)} 기준`;
+    const gap = refreshGap();
+    const every = gap >= 60000 ? `${Math.round(gap / 60000)}분` : `${Math.round(gap / 1000)}초`;
+    net.textContent = paused ? `${hhmm(savedAt)} 기준 · 자동 새로고침 멈춤` : `${when} · ${every}마다 자동 확인`;
   }
   net.classList.toggle("warn", !online);
 
@@ -540,18 +563,33 @@ function hm(min) { return `${String(Math.floor(min / 60) % 24).padStart(2, "0")}
 
 // ---------- 자동 새로고침 ----------
 // 화면이 보이는 동안에만 30초(REFRESH_MS)마다 읽기. 10분간 안 건드리면 멈춤 (무료 한도 절약)
+// 지금 몇 ms마다 읽을지 (0 = 멈춤)
+// - 행사부 폰: 안 만져도 30초마다 (부스 상태 목록을 켜 두고 지켜봐야 하니까요)
+// - 부스 운영자 폰: 10분 안 만지면 2분마다 (다른 폰에서 바꾼 상태가 "지금 상태"에 맞게 보이게)
+// - 손님 폰: 10분 안 만지면 멈춤 (무료 한도 절약)
+function refreshGap() {
+  if (crowded) return CROWDED_MS;
+  if (Date.now() - lastTouch <= IDLE_STOP_MS) return REFRESH_MS;
+  const cl = document.body.classList;
+  if (cl.contains("is-admin")) return REFRESH_MS;
+  if (cl.contains("has-fab")) return BOOTH_IDLE_MS;
+  return 0;
+}
+
 function tick() {
   renderBar(); // 쿨다운 숫자 갱신
   if (document.visibilityState !== "visible" || paused || loading) return;
-  // 행사부 폰은 안 만져도 계속 새로고침 (부스 상태 목록을 켜 두고 지켜봐야 하니까요. 폰 1대라 읽기 부담 없음)
-  const isAdmin = document.body.classList.contains("is-admin");
-  if (!isAdmin && Date.now() - lastTouch > IDLE_STOP_MS) { paused = true; renderBar(); return; }
-  if (Date.now() - lastFetchAt >= (crowded ? CROWDED_MS : REFRESH_MS)) refresh();
+  const gap = refreshGap();
+  if (!gap) { paused = true; renderBar(); return; }
+  if (Date.now() - lastFetchAt >= gap) refresh();
 }
 
 function touched() {
   lastTouch = Date.now();
   if (paused) { paused = false; tick(); }
+  // 화면을 만지거나 스크롤하면, 마지막 읽기에서 20초가 지났을 때 바로 확인 (한도 초과 중이면 3분 간격 그대로)
+  if (started && !crowded && !loading && document.visibilityState === "visible" &&
+      Date.now() - lastFetchAt >= TOUCH_REFRESH_MS) refresh();
 }
 
 // ---------- 시작 ----------
@@ -596,7 +634,7 @@ async function start() {
   $("picks").addEventListener("click", (ev) => { const go = ev.target.closest(".pick"); if (go) goToBooth(go.dataset.id); });
   $("toast").addEventListener("click", (ev) => {
     const go = ev.target.closest(".toast-go");
-    $("toast").hidden = true;
+    hideToast();
     if (go) goToBooth(go.dataset.id);
   });
   $("refreshBtn").addEventListener("click", () => { touched(); refresh(); });
@@ -680,6 +718,7 @@ async function start() {
     await refresh();
   }
 
+  started = true;
   setInterval(tick, 1000);
   setInterval(renderViews, 30000);         // "N분 전" 글자만 갱신 (읽기 없음)
   setInterval(() => { renderPerformances(); renderHours(); }, 60000); // 현재/다음 공연 강조 · 운영 시간 안내 갱신
@@ -688,7 +727,7 @@ async function start() {
 // ---------- 운영자 창 ----------
 // 손님은 이 창을 안 열면 로그인 프로그램(Firebase SDK)을 내려받지 않아요 → 손님 화면은 가볍게
 let staffLoading = null;
-const loadStaff = () => (staffLoading = staffLoading || import("./staff.js?v=8"));
+const loadStaff = () => (staffLoading = staffLoading || import("./staff.js?v=9"));
 
 function setupStaff() {
   const sheet = $("staffSheet");
