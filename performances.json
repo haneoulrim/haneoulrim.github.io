@@ -1,3 +1,29 @@
 [
-  { "start": "13:30", "end": "16:10", "title": "체육관 공연 (16:10까지)", "team": "오케스트라 · 밴드 · 학생회 장기자랑 · 포르테" }
+  {
+    "start": "13:30", "end": "16:20",
+    "title": "체육관 공연 (16:20까지)",
+    "team": "1부 → 2부 → 특별 공연",
+    "program": [
+      { "part": "1부", "items": [
+        { "team": "오케스트라", "songs": ["너의 이름은 OST - 전전전세"] },
+        { "team": "듀엣", "songs": ["볼빨간 사춘기 - 별보러갈래"] },
+        { "team": "카카피피바바라", "songs": ["권진아 - 운이 좋았지"] },
+        { "team": "고음배송 산타", "songs": ["아이유 - 마음을 드려요"] },
+        { "team": "산타몰래결성한듀오", "songs": ["조유진, 박기영 - 나에게로의 초대"] },
+        { "team": "뾰로롱", "songs": ["더 넛츠 - 사랑의 바보"] },
+        { "team": "밴드", "songs": ["김형중 - 그녀가 웃잖아"] }
+      ] },
+      { "part": "2부", "items": [
+        { "team": "울림", "songs": ["AC/DC - Back in Black", "버즈 - 나에게로 떠나는 여행", "Oasis - Don't look back in anger", "윤하 - 붉은 노을", "터치드 - Highlight"] },
+        { "team": "솔로 무대", "songs": ["Marian Hill - got it", "효린 - 달리", "에스파 - Lemonade"] }
+      ] },
+      { "part": "특별 공연", "items": [
+        { "team": "솔로 무대", "songs": ["Hearts2Hearts - Rude!", "kickflip - 처음 불러보는 노래"] },
+        { "team": "솔로 무대", "songs": ["A2O lite - Neon", "NCT-U - Baggy Jeans", "코르티스 - REDRED"] },
+        { "team": "솔로 무대", "songs": ["식케이 - Public enemies"] },
+        { "team": "솔로 무대", "songs": ["김하온 - ON to the next"] },
+        { "team": "포르테", "songs": ["전영호 - butterfly"] }
+      ] }
+    ]
+  }
 ]

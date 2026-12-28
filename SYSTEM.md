@@ -16,7 +16,7 @@
 | 와이파이 점검 | https://haneoulrim.github.io/check.html |
 | 옛 운영자 주소 | `staff.html` → 자동으로 `./#staff`로 이동 (운영자 창이 바로 열림) |
 
-축제 시간: 부스 10:00–12:20, 오후 공연은 체육관(13:30~). `config.js`의 `FESTIVAL`에 들어 있어요.
+축제 시간: 부스 10:00–12:00, 오후 공연은 체육관(13:30~16:20). 학생회 최종 공지에 맞춰 12:20에서 12:00으로 바꿨어요. `config.js`의 `FESTIVAL`에 들어 있어요.
 
 ## 2. 파일 구성
 
@@ -31,7 +31,7 @@
 | `style.css` | 디자인 |
 | `booths.json` | 부스 21개 고정 정보 (id, name, room, category, intro, 있으면 price·hint, 대회 부스는 `"type": "event"`) |
 | `map.json` | 층별 배치도 (건물 → 층 → 교실 이름). booths.json의 `room`과 글자가 같으면 배치도에 점으로 보임 |
-| `performances.json` | 오후 공연 시간표 (start, end, title, team) |
+| `performances.json` | 오후 공연 시간표 (start, end, title, team, 있으면 program = 1부·2부… 팀과 곡) |
 | `og.jpg` | 카톡 링크 미리보기 그림 (1200×630) |
 | `check.html` | 학교 와이파이에서 필요한 주소가 열리는지 검사 |
 | `staff.html` | 옛 주소용 이동 페이지 |
@@ -100,7 +100,7 @@ festival/status
 3. 2~3분 뒤 사이트를 새로고침해서 확인해요.
 
 - 순서를 지키는 이유: 새 화면이 옛 규칙에 쓰기를 하면 거절돼요.
-- **캐시 버전표**: JS/CSS를 고치면 `?v=숫자`를 모든 곳에서 함께 올려요. 지금은 `v=11`이에요.
+- **캐시 버전표**: JS/CSS를 고치면 `?v=숫자`를 모든 곳에서 함께 올려요. 지금은 JS(`config.js`, `app.js`, `staff.js`)가 `v=12`, `style.css`가 `v=13`이에요.
   - 바꿀 곳: `index.html`(style.css, app.js), `app.js`(config.js, staff.js), `staff.js`(config.js), `check.html`(style.css, config.js)
   - 이유: GitHub Pages가 파일을 10분 동안 캐시해서, 옛 파일과 새 파일이 섞이면 화면이 깨질 수 있어요.
 - 사람이 직접 끌어다 올리는 방식이에요. GitHub 파일을 브라우저에서 직접 고쳐 쓰지 않아요.
@@ -126,7 +126,7 @@ festival/status
 - 위 기능은 모두 localStorage(`festival-fav`, `festival-visited`)와 이미 읽은 데이터만 써서 서버 읽기·쓰기가 늘지 않아요
 - 🔗 공유 버튼
 - 공지(보통은 초록, 긴급은 빨강), 일부 품절 표시
-- 공연 시간표(지연 반영, 축제 날에만 "지금/다음" 강조)
+- 공연 시간표(지연 반영, 축제 날에만 "지금/다음" 강조). `program`이 있으면 "공연 순서 보기" 버튼으로 1부 / 2부 / 특별 공연의 팀과 곡을 펼쳐 봐요(처음엔 접혀 있고, 1분마다 다시 그려도 펼친 채로 있어요. 아래에 "순서와 곡은 바뀔 수 있어요.")
 - 운영 시간 전·후 자동 안내
 
 **부스 운영자**
@@ -149,7 +149,8 @@ festival/status
 
 ## 11. 아직 남은 일 (2026-12-28 기준)
 
-- 공연 시간표는 학교 운영 계획서 기준으로 넣었어요: 체육관 13:30~16:10 한 칸(오케스트라 · 밴드 · 학생회 장기자랑 · 포르테). 순서별 시간이 나오면 `performances.json`을 여러 칸으로 나눠 넣으면 돼요.
+- 공연 시간표는 학생회 최종 공지 기준이에요: 체육관 13:30~16:20 한 칸, 그 안에 1부 · 2부 · 특별 공연 순서(팀과 곡)를 `program`으로 넣었어요. 팀별 시각은 없어서 "지금 공연 중"은 13:30~16:20 전체에 떠요.
+- 학생회 최종 공지에 맞춰 부스 10곳(jewoong, artlab, lucky7, retroaxel, peercounsel, newfolder, library, meditech, hotteok, tteoklim)의 소개(intro)만 고쳤어요. 이름, id, 장소, 가격은 그대로예요.
 - **부스 최종본 (2026-12-28, 21곳):** 먹거리 10 · 체험 6 · 게임 5. 새 부스는 `dotori`(도토리 레스토랑, 일본어실)와 `slime`(쫀득한 하루, 2-10)이에요. 계정 아이디는 `dotori@festival.local`, `slime@festival.local`이에요.
 - 이름이 바뀐 부스 (id는 그대로라 계정도 그대로 써요):
   - `newfolder`: 새폴더 → 율식당 in 새폴더

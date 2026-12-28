@@ -2,7 +2,7 @@
 import {
   firebaseConfig, TEST_MODE, REFRESH_MS, COOLDOWN_MS, IDLE_STOP_MS, STALE_MS, STATES, CATEGORIES, FESTIVAL,
   isEvent, shownState, stateLabel
-} from "./config.js?v=11";
+} from "./config.js?v=12";
 
 const CACHE_KEY = "festival-status-v1";
 const CACHE_MAX_MS = 3 * 60 * 60 * 1000; // 3시간 넘은 저장 데이터는 버려요 (전날 테스트 데이터가 축제 날 보이지 않게)
@@ -573,6 +573,7 @@ function render() { renderViews(); renderBar(); renderHours(); renderPerformance
 // (와이파이가 잠깐 끊겨도 시간표가 사라지지 않게)
 let perfList = null;
 let perfLoading = null;
+const progOpen = new Set(); // "공연 순서 보기"를 펼친 칸 번호 (1분마다 다시 그려도 펼친 채로 둬요)
 async function renderPerformances() {
   if (!perfList) {
     perfLoading = perfLoading || loadJSON("performances.json"); // 여러 번 불러도 파일은 1번만 받기
@@ -596,12 +597,23 @@ async function renderPerformances() {
       : i === next ? '<span class="tag">다음 순서</span>' : "";
     return `<li class="${cls}">
       <span class="t">${hm(startOf(p))}</span>
-      <div class="what">${tag}<b>${esc(p.title)}</b><small>${esc(p.team)}</small></div>
+      <div class="what">${tag}<b>${esc(p.title)}</b><small>${esc(p.team)}</small>${progHTML(p, i)}</div>
     </li>`;
   }).join("") || '<li class="past"><div class="what">시간표를 불러오지 못했어요.</div></li>';
   if (html !== lastPerfHTML) { $("perfList").innerHTML = html; lastPerfHTML = html; }
 }
 let lastPerfHTML = "";
+// 공연 순서(program)가 있으면 "공연 순서 보기" 버튼과 1부·2부… 순서를 만들어요 (없으면 빈 글자 → 지금과 똑같이 보여요)
+function progHTML(p, i) {
+  if (!Array.isArray(p.program) || !p.program.length) return "";
+  const open = progOpen.has(i);
+  const parts = p.program.map((part) => `<div class="prog-part">
+        <p class="prog-name">${esc(part.part)}</p>
+        ${(part.items || []).map((it) => `<div class="prog-item"><span class="prog-team">${esc(it.team)}</span>${(it.songs || []).map((s) => `<span class="prog-song">${esc(s)}</span>`).join("")}</div>`).join("")}
+      </div>`).join("");
+  return `<button type="button" class="prog-btn" data-i="${i}" aria-expanded="${open}">${open ? "공연 순서 접기 ▴" : "공연 순서 보기 ▾"}</button>
+      <div class="prog"${open ? "" : " hidden"}>${parts}<p class="prog-note">순서와 곡은 바뀔 수 있어요.</p></div>`;
+}
 // "13:30" ↔ 810(분)
 function toMin(t) { const [h, m] = String(t).split(":").map(Number); return h * 60 + (m || 0); }
 function hm(min) { return `${String(Math.floor(min / 60) % 24).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`; }
@@ -741,6 +753,14 @@ async function start() {
     openIds.has(id) ? openIds.delete(id) : openIds.add(id);
     renderList();
   });
+  // 공연 순서 펼치기/접기
+  $("perfList").addEventListener("click", (ev) => {
+    const btn = ev.target.closest(".prog-btn");
+    if (!btn) return;
+    const i = Number(btn.dataset.i);
+    progOpen.has(i) ? progOpen.delete(i) : progOpen.add(i);
+    renderPerformances();
+  });
   // 사진 파일이 없거나 깨지면 사진 칸만 숨기기
   $("boothList").addEventListener("error", (ev) => {
     if (ev.target.tagName === "IMG") ev.target.hidden = true;
@@ -786,7 +806,7 @@ async function start() {
 // ---------- 운영자 창 ----------
 // 손님은 이 창을 안 열면 로그인 프로그램(Firebase SDK)을 내려받지 않아요 → 손님 화면은 가볍게
 let staffLoading = null;
-const loadStaff = () => (staffLoading = staffLoading || import("./staff.js?v=11"));
+const loadStaff = () => (staffLoading = staffLoading || import("./staff.js?v=12"));
 
 function setupStaff() {
   const sheet = $("staffSheet");
