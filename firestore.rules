@@ -1,0 +1,20 @@
+rules_version = '2';
+
+// 축제가 끝난 뒤 보안 규칙 (2026-12-29 축제 종료)
+// - 읽기: 누구나 (그대로)
+// - 쓰기(create, update, delete): 모두 막음 → 부스·행사부 계정으로 로그인해도 저장할 수 없어요
+// - 내년에 다시 쓸 때는 축제용 규칙(firestore.rules.festival, 저장소에는 안 올림)을 SYSTEM.md 12번대로 고쳐서 게시해요
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /festival/status {
+      allow read: if true;
+      allow create, update, delete: if false;
+    }
+
+    // 그 밖의 문서는 전부 막기
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

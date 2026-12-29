@@ -789,3 +789,23 @@ body.has-fab .foot { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
 .toast-row + .toast-row { padding-top: 10px; border-top: 1px solid rgba(255,255,255,.2); }
 .toast-row span { flex: 1; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
 .toast .toast-go { flex: none; border: 0; background: #fff; color: var(--hero-2); font: inherit; font-size: 14px; font-weight: 800; padding: 8px 12px; border-radius: 999px; cursor: pointer; }
+
+/* ---------- 끝난 축제 (config.js의 FESTIVAL.ended: true → body.ended) ---------- */
+.end-note {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(255,255,255,.12);
+  border: 1px solid rgba(255,255,255,.2);
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.45;
+  word-break: keep-all;
+}
+/* 실시간 상태와 관련된 것은 모두 숨겨요 (부스 소개·가격·위치·배치도·검색·분류·공연 순서는 그대로) */
+.ended .summary, .ended .refresh, .ended .net, .ended .sort, .ended .picks,
+.ended .notice-bar, .ended .perf-delay, .ended .staff-open, .ended .staff-fab,
+.ended #hoursNote, .ended #pauseNote,
+.ended .card .pill, .ended .card .time, .ended .card .soldout,
+.ended .dots, .ended .room-panel .pill, .ended .legend,
+.ended .foot-wifi, .ended .foot-live { display: none !important; }

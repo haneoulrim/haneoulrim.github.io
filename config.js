@@ -53,7 +53,9 @@ export const ro = (word) => {
 export const CATEGORIES = { food: "먹거리", experience: "체험", game: "게임" };
 
 // 축제 날 부스 운영 시간 → 그날 시작 전·끝난 뒤에 손님 화면 맨 위에 안내가 떠요
-export const FESTIVAL = { date: "2026-12-29", open: "10:00", close: "12:00" };
+// ended: true → "끝난 축제" 기록 화면 (상태·숫자·운영자 버튼을 숨기고, Firestore를 읽지 않아요)
+//        false로 바꾸면 축제 날 화면으로 돌아와요
+export const FESTIVAL = { date: "2026-12-29", open: "10:00", close: "12:00", ended: true };
 
 // 글자 수 제한 (firestore.rules와 같게)
 export const NOTICE_MAX = 60;

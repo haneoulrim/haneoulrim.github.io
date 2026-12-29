@@ -2,11 +2,12 @@
 import {
   firebaseConfig, TEST_MODE, REFRESH_MS, COOLDOWN_MS, IDLE_STOP_MS, STALE_MS, STATES, CATEGORIES, FESTIVAL,
   isEvent, shownState, stateLabel
-} from "./config.js?v=12";
+} from "./config.js?v=13";
 
 const CACHE_KEY = "festival-status-v1";
 const CACHE_MAX_MS = 3 * 60 * 60 * 1000; // 3시간 넘은 저장 데이터는 버려요 (전날 테스트 데이터가 축제 날 보이지 않게)
 const $ = (id) => document.getElementById(id);
+const ENDED = !!FESTIVAL.ended; // 축제가 끝남 → 기록용 화면 (Firestore를 읽지 않아요)
 
 let booths = [];          // booths.json (안 바뀌는 정보)
 let status = {};          // { booth01: { state, updatedAt(ms) }, ... }
@@ -119,7 +120,7 @@ function fakeStatus() {
 }
 
 async function refresh() {
-  if (loading) return;
+  if (loading || ENDED) return;
   loading = true;
   const startedAt = lastFetchAt = Date.now();
   try {
@@ -408,6 +409,7 @@ function festNow() {
   let isDay = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` === FESTIVAL.date;
   const fakeNow = TEST_MODE && new URLSearchParams(location.search).get("now");
   if (fakeNow) { nowMin = toMin(fakeNow); isDay = true; }
+  if (ENDED) isDay = false; // 끝난 뒤에는 운영 시간 안내·"지금 공연 중"을 안 띄워요
   return { isDay, nowMin };
 }
 
@@ -490,7 +492,7 @@ function renderMap() {
           </button>
         </li>`;
       }).join("")}</ul>
-    </div>` : `<p class="map-hint">색 점이 있는 교실을 누르면 부스가 보여요</p>`;
+    </div>` : `<p class="map-hint">${ENDED ? "부스가 있는 교실" : "색 점이 있는 교실"}을 누르면 부스가 보여요</p>`;
 
   // 배치도에 없는 장소의 부스
   const others = booths.filter((b) => match(b) && !roomsOf(b).some((r) => roomInfo[r]));
@@ -653,7 +655,10 @@ function touched() {
 // ---------- 시작 ----------
 async function start() {
   $("testBadge").hidden = !TEST_MODE;
-  setupStaff(); // 데이터를 받기 전에도 🔑 운영자 버튼이 바로 눌리게
+  // 끝난 축제: 상태·숫자·운영자 버튼은 style.css의 body.ended 에서 숨겨요
+  document.body.classList.toggle("ended", ENDED);
+  $("endNote").hidden = !ENDED;
+  if (!ENDED) setupStaff(); // 데이터를 받기 전에도 🔑 운영자 버튼이 바로 눌리게 (끝난 뒤에는 #staff로 와도 안 열려요)
 
   document.querySelectorAll(".filters button").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -787,6 +792,7 @@ async function start() {
     $("boothList").innerHTML = '<li class="card">부스 목록을 불러오지 못했어요. 새로고침해 주세요.</li>';
     return;
   }
+  if (ENDED) { render(); return; } // 끝난 축제: Firestore를 읽지 않고, 1분 자동 확인도 켜지 않아요
   loadCache(); // 받아오기 전까지 지난 데이터 먼저 보여주기
   render();
   renderPerformances();
@@ -806,7 +812,7 @@ async function start() {
 // ---------- 운영자 창 ----------
 // 손님은 이 창을 안 열면 로그인 프로그램(Firebase SDK)을 내려받지 않아요 → 손님 화면은 가볍게
 let staffLoading = null;
-const loadStaff = () => (staffLoading = staffLoading || import("./staff.js?v=12"));
+const loadStaff = () => (staffLoading = staffLoading || import("./staff.js?v=13"));
 
 function setupStaff() {
   const sheet = $("staffSheet");
